@@ -175,7 +175,7 @@ const auto terrain_color_ramps = std::to_array<TerrainColorRamp>({
           []() {
             return _T("Imhof Atlas");
           }},
-     {// ICAO
+     {// ICAO (Legacy)
       .colors = {{
           {0, {180, 205, 181}},
           {199, {180, 205, 181}},
@@ -473,6 +473,30 @@ const auto terrain_color_ramps = std::to_array<TerrainColorRamp>({
           []() {
             return _T("Low Alps gray e-ink");
           }},
+     {// ICAO Annex 4 standard)
+      .colors = {{
+          {  -100, {178, 214, 255}},  // Below sea level - Light Blue
+          {     0, {185, 255, 170}},  // 0–500 m - Light Green
+          {   500, {140, 230, 120}},  // 500–1000 m - Medium Green
+          {  1000, {210, 255, 115}},  // 1000–1500 m - Yellow-Green
+          {  1500, {255, 255, 115}},  // 1500–2000 m - Light Yellow
+          {  2000, {255, 230, 0}},    // 2000–2500 m - Yellow
+          {  2500, {255, 180, 0}},    // 2500–3000 m - Orange-Yellow
+          {  3000, {255, 140, 0}},    // 3000–3500 m - Orange
+          {  3500, {255, 100, 0}},    // 3500–4000 m - Red-Orange
+          {  4000, {255, 0, 0}},      // 4000–4500 m - Red
+          {  4500, {200, 0, 0}},      // 4500–5000 m - Dark Red
+          {  5000, {170, 0, 128}},    // 5000–5500 m - Purple
+          {  5500, {200, 100, 255}},  // 5500–6000 m - Light Purple
+          {  6000, {255, 255, 255}}   // ≥6000 m - White
+      }},
+      .shadow = {63, {0, 0, 64}},
+      .highlight = {32, {255, 255, 16}},
+      .doShading = true,
+      .useMinAlt = true,
+      .name = []() {
+        return _T("ICAO standard");
+      }},          
 });
 
 }  // namespace
