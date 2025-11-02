@@ -171,6 +171,29 @@ short RasterMap::GetField(const double &Latitude, const double &Longitude) const
     }
 }
 
+class terrain_shared_ptr final {
+ public:
+  std::shared_ptr<RasterMap> get() const {
+    const std::lock_guard lock(mutex);
+    return instance;
+  }
+
+  bool set(std::shared_ptr<RasterMap> ptr) {
+    const std::lock_guard lock(mutex);
+    instance = std::move(ptr);
+    return static_cast<bool>(instance);
+  }
+
+  operator bool () const {
+    const std::lock_guard lock(mutex);
+    return static_cast<bool>(instance);
+  }
+
+ private:
+  std::shared_ptr<RasterMap> instance;
+  mutable Mutex mutex;
+};
+
 class RasterTerrain {
 public:
 
@@ -181,7 +204,7 @@ public:
     return static_cast<bool>(TerrainMap);
   }
 
-  static std::unique_ptr<RasterMap> TerrainMap;
+  static terrain_shared_ptr TerrainMap;
   static Mutex mutex;
 
 public:
