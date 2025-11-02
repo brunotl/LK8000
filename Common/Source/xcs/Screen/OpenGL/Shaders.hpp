@@ -69,6 +69,9 @@ namespace OpenGL {
   void UpdateShaderProjectionMatrix() noexcept;
 
   void UpdateShaderTranslate() noexcept;
+
+  program_unique_ptr CompileProgram(const char* vertex_shader, const char* fragment_shader);
+  void LinkProgram(GLProgram& program);
 };
 
 #endif

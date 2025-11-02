@@ -157,14 +157,16 @@ OpenGL::program_unique_ptr make_program_unique_ptr() {
   return std::make_unique<GLProgram>();
 }
 
-OpenGL::program_unique_ptr CompileProgram(const char* vertex_shader, const char* fragment_shader) {
+}  // namespace
+
+OpenGL::program_unique_ptr OpenGL::CompileProgram(const char* vertex_shader, const char* fragment_shader) {
   auto program = make_program_unique_ptr();
   CompileAttachShader(*program, GL_VERTEX_SHADER, vertex_shader);
   CompileAttachShader(*program, GL_FRAGMENT_SHADER, fragment_shader);
   return program;
 }
 
-void LinkProgram(GLProgram& program) {
+void OpenGL::LinkProgram(GLProgram& program) {
   program.Link();
 
   if (program.GetLinkStatus() != GL_TRUE) {
@@ -174,7 +176,6 @@ void LinkProgram(GLProgram& program) {
   }
 }
 
-}  // namespace
 
 void
 OpenGL::InitShaders()
