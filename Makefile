@@ -1086,6 +1086,8 @@ MAPDRAW	:=\
 	$(MAP)/SetTopologyBounds.cpp		\
 	$(MAP)/ZoomTopology.cpp		\
 	$(MAP)/Terrain/ColorRamps.cpp \
+	$(MAP)/Terrain/TerrainRenderer.cpp \
+	$(MAP)/Terrain/TerrainRendererMemory.cpp \
 
 UTILS	:=\
 	$(SRC)/utils/fileext.cpp \

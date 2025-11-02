@@ -607,6 +607,8 @@ add_library( LK8000 SHARED
     Common/Source/MapDraw/SetTopologyBounds.cpp
     Common/Source/MapDraw/ZoomTopology.cpp
     Common/Source/MapDraw/Terrain/ColorRamps.cpp
+    Common/Source/MapDraw/Terrain/TerrainRenderer.cpp
+    Common/Source/MapDraw/Terrain/TerrainRendererMemory.cpp
 
     Common/Source/utils/fileext.cpp
     Common/Source/utils/stringext.cpp

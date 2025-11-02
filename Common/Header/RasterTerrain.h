@@ -57,7 +57,7 @@ class RasterMap final {
   void Close();
 
 protected:
-  friend class TerrainRenderer;
+  friend class TerrainRendererMemory;
 
   inline bool interpolate() const { return Interpolate; }
   inline short GetFieldInterpolate(const double &Latitude, const double &Longitude) const;
