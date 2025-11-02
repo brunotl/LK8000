@@ -82,5 +82,6 @@ void dlgTerminal(int portnum);
 void dlgOverlaysShowModal(void);
 void dlgCustomMenuShowModal(void);
 void dlgRadioPriSecSelShowModal(const TCHAR*  pName, unsigned khz);
+void dlgTerrainRampsShowModal();
 
 #endif

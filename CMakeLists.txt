@@ -717,6 +717,7 @@ add_library( LK8000 SHARED
     Common/Source/Dialogs/Airspaces/dlgLKAirspaceWarning.cpp
     Common/Source/Dialogs/Airspaces/dlgSelectAirspace.cpp
 
+    Common/Source/Dialogs/dlgTerrainRamps.cpp
     Common/Source/Dialogs/dlgSelectObject.cpp
     Common/Source/Dialogs/dlgSelectItem.cpp
     Common/Source/Dialogs/dlgSelectWaypoint.cpp

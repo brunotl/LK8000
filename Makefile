@@ -1221,6 +1221,7 @@ DLGS	:=\
 	$(DLG)/Airspaces/dlgLKAirspaceWarning.cpp \
 	$(DLG)/Airspaces/dlgSelectAirspace.cpp \
 	\
+	$(DLG)/dlgTerrainRamps.cpp \
 	$(DLG)/dlgSelectObject.cpp \
 	$(DLG)/dlgSelectWaypoint.cpp \
 	$(DLG)/dlgWaypointFiles.cpp \
