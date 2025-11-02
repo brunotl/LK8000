@@ -12,7 +12,7 @@
 #include "Message.h"
 #include "LocalPath.h"
 
-std::unique_ptr<RasterMap> RasterTerrain::TerrainMap;
+terrain_shared_ptr RasterTerrain::TerrainMap;
 Mutex RasterTerrain::mutex;
 
 void RasterTerrain::OpenTerrain() {
@@ -35,23 +35,21 @@ void RasterTerrain::OpenTerrain() {
 }
 
 bool RasterTerrain::CreateTerrainMap(const TCHAR* zfilename) {
-  const std::lock_guard lock(mutex);
+  std::unique_ptr<RasterMap> terrain;
   try {
-    TerrainMap = std::make_unique<RasterMap>();
-    if (!TerrainMap->Open(zfilename)) {
-      TerrainMap = nullptr;
+    terrain = std::make_unique<RasterMap>();
+    if (!terrain->Open(zfilename)) {
+      terrain = nullptr;
     }
   } catch (std::exception&) {
-    TerrainMap = nullptr;
+    terrain = nullptr;
   }
-  return static_cast<bool>(TerrainMap);
+  return TerrainMap.set(std::move(terrain));
 }
 
 ///////// Specialised open/close routines ///////////////////
 
 void RasterTerrain::CloseTerrain() {
   TestLog(_T(". CloseTerrain"));
-
-  const std::lock_guard lock(mutex);
-  TerrainMap = nullptr;
+  TerrainMap.set(nullptr);
 }
