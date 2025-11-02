@@ -111,24 +111,28 @@ short RasterTerrain::GetHeightAccurate(const GeoPoint& position) {
 }
 
 short RasterTerrain::GetTerrainHeight(double Latitude, double Longitude) {
-  if (TerrainMap && TerrainMap->isMapLoaded()) {
-    return TerrainMap->GetField(Latitude, Longitude);
+  const std::lock_guard lock(mutex);
+  auto terrain = RasterTerrain::TerrainMap.get();
+  if (terrain && terrain->isMapLoaded()) {
+    return terrain->GetField(Latitude, Longitude);
   } else {
     return TERRAIN_INVALID;
   }
 }
 
 void RasterTerrain::SetTerrainRounding(double x, double y) {
-  if (TerrainMap) {
-    TerrainMap->SetFieldRounding(x, y);
+  const std::lock_guard lock(mutex);
+  auto terrain = RasterTerrain::TerrainMap.get();
+  if (terrain && terrain->isMapLoaded()) {
+    terrain->SetFieldRounding(x, y);
   }
 }
 
 bool RasterTerrain::WaypointIsInTerrainRange(double latitude, double longitude) {
   const std::lock_guard lock(mutex);
-
-  if (TerrainMap && TerrainMap->isMapLoaded()) {
-    return TerrainMap->IsInside(latitude, longitude);
+  auto terrain = RasterTerrain::TerrainMap.get();
+  if (terrain && terrain->isMapLoaded()) {
+    return terrain->IsInside(latitude, longitude);
   } else {
     return true;
   }
@@ -137,6 +141,9 @@ bool RasterTerrain::WaypointIsInTerrainRange(double latitude, double longitude) 
 
 bool RasterTerrain::GetTerrainCenter(double *latitude, double *longitude) {
   const std::lock_guard lock(mutex);
-
-  return TerrainMap && TerrainMap->GetMapCenter(latitude, longitude);
+  auto terrain = RasterTerrain::TerrainMap.get();
+  if (terrain && terrain->isMapLoaded()) {
+    return terrain->GetMapCenter(latitude, longitude);
+  }
+  return false;
 }
