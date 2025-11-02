@@ -26,6 +26,7 @@ Copyright_License {
 
 #include "System.hpp"
 #include "Compiler.h"
+#include "MessageLog.h"
 
 /**
  * This class represents an OpenGL 3.0 / ES2.0 shader.
@@ -128,12 +129,20 @@ public:
 
   gcc_pure
   GLint GetUniformLocation(const char *name) const {
-    return glGetUniformLocation(id, (const GLchar *)name);
+    GLint uniform = glGetUniformLocation(id, (const GLchar *)name);
+    if (uniform == -1) {
+      DebugLog("GLProgram : uniform %s not found", name);
+    }
+    return uniform;
   }
 
   gcc_pure
   GLint GetAttribLocation(const char *name) const {
-    return glGetAttribLocation(id, (const GLchar *)name);
+    GLint attribut = glGetAttribLocation(id, (const GLchar *)name);
+    if (attribut == -1) {
+      DebugLog("GLProgram : attribute %s not found", name);
+    }
+    return attribut;
   }
 
   void BindAttribLocation(GLuint index, const char *name) {
