@@ -107,6 +107,7 @@ class TerrainRendererGLES : public TerrainRenderer {
     int contourInterval = -1;
     int autoContrast = -1;
     int terrainWhiteness = -1;
+    int verticalExaggeration = -1;
   } m_uniforms;
 
   std::optional<int16_t> m_globalMinHeight;
