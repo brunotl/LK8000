@@ -36,6 +36,7 @@ uniform float u_contourInterval;
 
 uniform float u_autoContrast;
 uniform float u_terrainWhiteness;
+uniform float u_verticalExaggeration;
 
 vec3 rgb2hsl(in vec3 c) {
     const float eps = 1.19209e-07;
@@ -88,7 +89,9 @@ void main() {
     // 4) shading
     if (u_doShading) {
         // normal is pre-calculated, decode from texture
-        vec3 normal = normalize(demSample.rgb * 2.0 - 1.0);
+        vec3 normal = demSample.rgb * 2.0 - 1.0;
+        normal.z /= u_verticalExaggeration;
+        normal = normalize(normal);
         // calculate illumination
         float illumination = dot(normal, u_sunVector);
         float vTex = (illumination * u_autoContrast * 0.5 + 0.5);

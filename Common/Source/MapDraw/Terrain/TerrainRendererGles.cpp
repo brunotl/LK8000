@@ -156,6 +156,8 @@ void TerrainRendererGLES::InitShaders() {
 
   m_uniforms.autoContrast = m_program->GetUniformLocation("u_autoContrast");
   m_uniforms.terrainWhiteness = m_program->GetUniformLocation("u_terrainWhiteness");
+  m_uniforms.verticalExaggeration =
+      m_program->GetUniformLocation("u_verticalExaggeration");
 }
 
 void TerrainRendererGLES::UpdateMinAltitude(int16_t Altitude) {
@@ -402,6 +404,10 @@ void TerrainRendererGLES::Draw(LKSurface& Surface, const PixelRect& screenRect,
   CalculateAutoContrast(MapWindow::zoom.RealScale());
   glUniform1f(m_uniforms.autoContrast, static_cast<float>(GetContrast()) / 128.0f);
   glUniform1f(m_uniforms.terrainWhiteness, TerrainWhiteness);
+
+  // Apply vertical exaggeration, similar to the memory renderer's hscale
+  const float verticalExaggeration = std::max(1.0f, Length(metersPerPixel) / 16.f);
+  glUniform1f(m_uniforms.verticalExaggeration, verticalExaggeration);
 
   // Shading settings
   bool doShading = DoShading();
