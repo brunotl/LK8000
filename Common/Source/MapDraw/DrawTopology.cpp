@@ -17,7 +17,8 @@ Topology* TopoStore[MAXTOPOLOGY] = {};
 
 void DrawTopology(LKSurface& Surface, const RECT& rc, const ScreenProjection& _Proj, const bool wateronly)
 {
-  LockTerrainDataGraphics();
+  const std::lock_guard lock(CritSec_TerrainDataGraphics);
+
   static ShapeSpecialRenderer renderer;
   for(const Topology* topo: TopoStore) {
     if(!topo) {
@@ -29,5 +30,4 @@ void DrawTopology(LKSurface& Surface, const RECT& rc, const ScreenProjection& _P
   }
   renderer.Render(Surface);
   renderer.Clear();
-  UnlockTerrainDataGraphics();
 }

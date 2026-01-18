@@ -355,9 +355,7 @@ bool Startup(const TCHAR* szCmdLine) {
     CreateProgressDialog(MsgToken<1215>());
   }
 
-  LockTerrainDataGraphics();
   RasterTerrain::OpenTerrain();
-  UnlockTerrainDataGraphics();
 
   ReadWayPoints();
   StartupStore(_T(". LOADED %d WAYPOINTS + %u virtuals%s"),(unsigned)WayPointList.size()-NUMRESWP,NUMRESWP,NEWLINE);

@@ -32,11 +32,3 @@ void LockFlightData() {
 void UnlockFlightData() {
   CritSec_FlightData.unlock();
 }
-
-void LockTerrainDataGraphics() {
-  CritSec_TerrainDataGraphics.lock();
-}
-
-void UnlockTerrainDataGraphics() {
-  CritSec_TerrainDataGraphics.unlock();
-}
