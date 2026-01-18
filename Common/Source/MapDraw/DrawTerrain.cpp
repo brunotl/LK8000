@@ -76,14 +76,12 @@ using ActiveTerrainRenderer = TerrainRendererGLES;
 using ActiveTerrainRenderer = TerrainRendererMemory;
 #endif
 
-/**
- * Require LockTerrainDataGraphics() everytime !
- */
 bool DrawTerrain(LKSurface& Surface, const RECT& rc,
                  const ScreenProjection& _Proj,
                  double sunazimuth, double sunelevation)
 {
     // TODO feature: sun-based rendering option
+    const std::lock_guard lock(CritSec_TerrainDataGraphics);
 
     if (!RasterTerrain::isTerrainLoaded()) {
         return false;
@@ -108,10 +106,8 @@ bool DrawTerrain(LKSurface& Surface, const RECT& rc,
     return true;
 }
 
-/**
- * Require LockTerrainDataGraphics() everytime !
- */
 void CloseTerrainRenderer() {
-    trenderer = nullptr;
+  const std::lock_guard lock(CritSec_TerrainDataGraphics);
+  trenderer = nullptr;
 }
 

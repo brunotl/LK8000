@@ -53,9 +53,9 @@ void MapWindow::UpdateCaches(const ScreenProjection& _Proj, bool force) {
   // (unless we haven't done it for 2000 ms)
 
   // have some time, do shape file cache update if necessary
-  LockTerrainDataGraphics();
+  const std::lock_guard lock(CritSec_TerrainDataGraphics);
   SetTopologyBounds(DrawRect, _Proj, force||MapWindow::ForceVisibilityScan);
-  UnlockTerrainDataGraphics();
+
   //
   // ForceVisibilityScan is checked and actively used only here, and in ScanVisibility since v6
   // ScanVisibility is called by SetTopologyBounds. We need to wait to clear ForceVisibility after
