@@ -116,7 +116,7 @@ void WhereAmI::Run() {
 
   ResetNearestTopology();
 
-  LockTerrainDataGraphics();
+  const std::lock_guard lock(CritSec_TerrainDataGraphics);
 
   const vectorObj center = {
       MapWindow::GetPanLongitude(),
@@ -412,8 +412,6 @@ _dowp:
   goto _dowp;
 
 _end:
-
-  UnlockTerrainDataGraphics();
 
   // VERY SORRY - YOUR POSITION IS UNKNOWN!
   if (!found) lk::snprintf(toracle,_T("\n\n%s\n\n%s"), MsgToken<1725>(),MsgToken<1726>());

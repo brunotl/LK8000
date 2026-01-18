@@ -143,9 +143,7 @@ QuickRedraw:
         double sunelevation = 40.0;
         double sunazimuth = GetAzimuth(DrawInfo, DerivedDrawInfo);
 
-        LockTerrainDataGraphics();
         if (DONTDRAWTHEMAP) { // 100318
-            UnlockTerrainDataGraphics();
             goto QuickRedraw;
         }
 
@@ -154,7 +152,6 @@ QuickRedraw:
         }
 
         if (DONTDRAWTHEMAP) {
-            UnlockTerrainDataGraphics();
             goto QuickRedraw;
         }
         if (!QUICKDRAW) {
@@ -163,7 +160,6 @@ QuickRedraw:
                 DrawTerrainAbove(Surface, DrawRect);
             }
         }
-        UnlockTerrainDataGraphics();
     }
 
     //

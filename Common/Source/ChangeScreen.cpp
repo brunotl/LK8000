@@ -127,9 +127,7 @@ void ReinitScreen(void) {
   Message::Destroy();
   Message::Initialize(rc); // creates window, sets fonts
 
-  LockTerrainDataGraphics();
   CloseTerrainRenderer();
-  UnlockTerrainDataGraphics();
 
   // DoInits will require new values (at least PROCESSVIRTUALKEYS)
   main_window->UpdateActiveScreenZone(rc);

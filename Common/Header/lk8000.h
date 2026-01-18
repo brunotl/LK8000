@@ -26,8 +26,6 @@ extern void UnlockTaskData();
 extern void LockTaskData();
 
 extern Mutex  CritSec_TerrainDataGraphics;
-extern void UnlockTerrainDataGraphics();
-extern void LockTerrainDataGraphics();
 
 extern void TriggerGPSUpdate();
 bool TriggerReplayGPSUpdate(const std::atomic<bool>& canceled);

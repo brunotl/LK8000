@@ -64,14 +64,11 @@ void SettingsLeave() {
   }
 
   if (TERRAINFILECHANGED) {
-	TestLog(_T(".... TERRAINFILECHANGED from configuration"));
-    LockTerrainDataGraphics();
-	RasterTerrain::CloseTerrain();
-	RasterTerrain::OpenTerrain();
-    UnlockTerrainDataGraphics();
-	// NO! We dont reload waypoints on terrain change.
-	// SetHome(WAYPOINTFILECHANGED==TRUE);
-	MapWindow::ForceVisibilityScan = true;
+    TestLog(_T(".... TERRAINFILECHANGED from configuration"));
+    RasterTerrain::OpenTerrain();
+    // NO! We dont reload waypoints on terrain change.
+    // SetHome(WAYPOINTFILECHANGED==TRUE);
+    MapWindow::ForceVisibilityScan = true;
   }
 
   if((WAYPOINTFILECHANGED) || (AIRFIELDFILECHANGED)) {

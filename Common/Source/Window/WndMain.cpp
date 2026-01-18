@@ -133,11 +133,9 @@ void BeforeShutdown(void) {
   CreateProgressDialog(MsgToken<1219>());
   TestLog(TEXT(".... CloseTerrainTopology"));
 
-  LockTerrainDataGraphics();
   CloseTopology();
   CloseTerrainRenderer();
   RasterTerrain::CloseTerrain();
-  UnlockTerrainDataGraphics();
 
   tracking::DeInitialize();
   DeinitialiseIOThread();

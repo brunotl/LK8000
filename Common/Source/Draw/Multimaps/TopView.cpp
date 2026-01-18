@@ -128,9 +128,7 @@ int MapWindow::SharedTopView(LKSurface& Surface, DiagrammStruct* psDia, double f
   if (IsMultimapTerrain() && DerivedDrawInfo.TerrainValid && RasterTerrain::isTerrainLoaded()) {
     LKTextBlack = false;
     BlackScreen = false;
-    LockTerrainDataGraphics();
     DrawTerrain(Surface, rct, _Proj, GetAzimuth(DrawInfo, DerivedDrawInfo), 40.0);
-    UnlockTerrainDataGraphics();
     terrainpainted = true;
   } else {
     // We fill up the background wity chosen empty map color

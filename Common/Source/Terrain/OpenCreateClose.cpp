@@ -15,7 +15,7 @@
 terrain_shared_ptr RasterTerrain::TerrainMap;
 Mutex RasterTerrain::mutex;
 
-void RasterTerrain::OpenTerrain() {
+void RasterTerrain::OpenTerrain() {  
   TestLog(_T(". Loading Terrain..."));
   CreateProgressDialog(MsgToken<900>());  // Loading Terrain File...
 
@@ -30,11 +30,14 @@ void RasterTerrain::OpenTerrain() {
       Message::AddMessage(12000, MSG_UNKNOWN, _T("Failed to load terrain, invalid dem file."));
     }
   } else {
+    CloseTerrain();
     StartupStore(_T(". NO TERRAIN file available."));
   }
 }
 
 bool RasterTerrain::CreateTerrainMap(const TCHAR* zfilename) {
+  const std::lock_guard lock(CritSec_TerrainDataGraphics);
+
   std::unique_ptr<RasterMap> terrain;
   try {
     terrain = std::make_unique<RasterMap>();
@@ -51,5 +54,6 @@ bool RasterTerrain::CreateTerrainMap(const TCHAR* zfilename) {
 
 void RasterTerrain::CloseTerrain() {
   TestLog(_T(". CloseTerrain"));
+  const std::lock_guard lock(CritSec_TerrainDataGraphics);
   TerrainMap.set(nullptr);
 }
