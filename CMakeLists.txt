@@ -609,6 +609,7 @@ add_library( LK8000 SHARED
     Common/Source/MapDraw/Terrain/ColorRamps.cpp
     Common/Source/MapDraw/Terrain/TerrainRenderer.cpp
     Common/Source/MapDraw/Terrain/TerrainRendererMemory.cpp
+    Common/Source/MapDraw/Terrain/TerrainRendererGles.cpp
 
     Common/Source/utils/fileext.cpp
     Common/Source/utils/stringext.cpp

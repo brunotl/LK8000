@@ -20,7 +20,11 @@
 #include "Screen/Point.hpp"
 
 #include "Terrain/ColorRamps.h"
+#ifdef USE_GLSL
+#include "Terrain/TerrainRendererGles.h"
+#else
 #include "Terrain/TerrainRendererMemory.h"
+#endif
 
 #include <utility>
 #include <type_traits>
@@ -69,6 +73,12 @@ bool UpToDate(short TerrainContrast, short TerrainBrightness, short TerrainRamp,
 
 } // namespace
 
+#ifdef USE_GLSL
+using ActiveTerrainRenderer = TerrainRendererGLES;
+#else
+using ActiveTerrainRenderer = TerrainRendererMemory;
+#endif
+
 /**
  * Require LockTerrainDataGraphics() everytime !
  */
@@ -84,7 +94,7 @@ bool DrawTerrain(LKSurface& Surface, const RECT& rc,
 
     try {
         if (!trenderer) {
-            trenderer = std::make_unique<TerrainRendererMemory>();
+            trenderer = std::make_unique<ActiveTerrainRenderer>();
         }
     } catch(std::exception& e) {
         trenderer = nullptr;
