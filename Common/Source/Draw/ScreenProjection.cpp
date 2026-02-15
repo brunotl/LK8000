@@ -75,23 +75,47 @@ bool ScreenProjection::operator!=(const ScreenProjection& _Proj) const {
     return (offset >= GetPixelSize());
 }
 
+const FloatPoint& ScreenProjection::GetMetersPerPixel() const {
+    if (_MetersPerPixel) {
+        return *_MetersPerPixel;
+    }
+
+    const GeoPoint nearbyGeoX = ToGeoPoint({screen_origin.x + 1, screen_origin.y});
+    const double metersPerPixelX = geo_origin.Distance(nearbyGeoX);
+
+    const GeoPoint nearbyGeoY = ToGeoPoint({screen_origin.x, screen_origin.y + 1});
+    const double metersPerPixelY = geo_origin.Distance(nearbyGeoY);
+
+    return _MetersPerPixel.emplace(metersPerPixelX, metersPerPixelY);
+}
+
+
 #ifdef USE_GLSL
 
 glm::mat4 ScreenProjection::ToGLM() const {
-  // Precompute cosine for geo_origin latitude
-  auto cos_lat = glm::cos(glm::radians<GLfloat>(geo_origin.latitude));
-  auto angle = glm::radians<GLfloat>(_Angle);
+    // This matrix transforms geographic coordinates (longitude, latitude) into screen coordinates.
+    // It replicates the calculations done in `ToScreen` but for the GPU.
+    // The input vector for the vertex shader should be (longitude, latitude, 0, 1).
 
-  // 1. Translate to screen_origin
-  glm::mat4 matrix = glm::translate(glm::mat4(1.0), glm::vec3(screen_origin.x, screen_origin.y, 0.0f));
-  // 2. Rotate by -_Angle around Z
-  matrix = glm::rotate(matrix, angle, glm::vec3(0.0f, 0.0f, -1.0f));
-  // 3. Scale longitude by cos(latitude) and apply zoom
-  matrix = glm::scale(matrix, glm::vec3(_Zoom * cos_lat, -_Zoom, 1.0f));
-  // 4. Move geo_origin to (0,0)
-  matrix = glm::translate(matrix, glm::vec3(-geo_origin.longitude, -geo_origin.latitude, 0.0f));
+    // 1. Start with an identity matrix.
+    glm::mat4 matrix(1.0f);
 
-  return matrix;
+    // 2. Translate to screen origin. This is the last operation in the chain.
+    matrix = glm::translate(matrix, glm::vec3(screen_origin.x, screen_origin.y, 0.0f));
+
+    // 3. Rotate by -_Angle around the Z-axis.
+    // The CPU version uses integer math, so we replicate with floating point.
+    const auto angle = glm::radians<float>(_Angle);
+    matrix = glm::rotate(matrix, -angle, glm::vec3(0.0f, 0.0f, 1.0f));
+
+    // 4. Scale. This includes the zoom factor and the Mercator-like projection
+    // for longitude. The Y-axis is flipped because screen coordinates increase downwards.
+    matrix = glm::scale(matrix, glm::vec3(_Zoom * _CosLat, -_Zoom, 1.0f));
+
+    // 5. Translate the geographic origin to the center of the projection. This is the first operation.
+    matrix = glm::translate(matrix, glm::vec3(-geo_origin.longitude, -geo_origin.latitude, 0.0f));
+
+    return matrix;
 }
 
 #endif

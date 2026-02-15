@@ -17,6 +17,7 @@
 #include "Geographic/GeoPoint.h"
 #include <concepts>
 #include <cstdint>
+#include <optional>
 #ifdef USE_GLSL
 #include <glm/fwd.hpp>
 #endif
@@ -110,6 +111,12 @@ public:
 
     bool operator!=(const ScreenProjection& _Proj) const;
 
+    const GeoPoint& GetGeoOrigin() const {
+        return geo_origin;
+    }
+
+    const FloatPoint& GetMetersPerPixel() const;
+
 #ifdef USE_GLSL
     glm::mat4 ToGLM() const;
 #endif
@@ -141,6 +148,8 @@ protected:
     static constexpr int32_t fixed_shift = 18;
 
 private:
+    mutable std::optional<FloatPoint> _MetersPerPixel; // set on first use.
+
     // helper to convert double to scalar type
     template<std::floating_point scalar_type>
     static scalar_type to_scalar(double value) {
