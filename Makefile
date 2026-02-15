@@ -1089,6 +1089,12 @@ MAPDRAW	:=\
 	$(MAP)/Terrain/TerrainRenderer.cpp \
 	$(MAP)/Terrain/TerrainRendererMemory.cpp \
 
+ifeq ($(GLES2),y)	
+MAPDRAW	+=\
+	$(MAP)/Terrain/TerrainRendererGles.cpp
+else
+endif
+
 UTILS	:=\
 	$(SRC)/utils/fileext.cpp \
 	$(SRC)/utils/stringext.cpp \

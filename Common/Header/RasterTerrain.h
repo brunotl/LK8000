@@ -56,6 +56,9 @@ class RasterMap final {
   bool Open(const TCHAR* filename);
   void Close();
 
+  const TERRAIN_INFO& GetTerrainInfo() const { return TerrainInfo; }
+  const short* GetTerrainMem() const { return TerrainMem; }
+  
 protected:
   friend class TerrainRendererMemory;
 
