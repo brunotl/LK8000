@@ -18,6 +18,8 @@
 #include "AsyncLoader.h"
 #include "DemTile.h"
 
+#include "Screen/OpenGL/Uniform.h"
+
 class LKSurface;
 class RasterMap;
 struct TERRAIN_INFO;
@@ -91,31 +93,37 @@ class TerrainRendererGLES : public TerrainRenderer {
   std::unique_ptr<GLArrayBuffer> m_vbo;
   std::unique_ptr<GLTexture> m_colorRampTexture;
 
-  // Shader uniform locations
-  struct UniformLocations {
-    int projection = -1;
-    int translate = -1;
-    int demSampler = -1;
-    int colorRampSampler = -1;
-    int demTexSize = -1;
-    int invDemTexSize = -1;
-    int sunVector = -1;
-    int doShading = -1;
-    int tileHeightMin = -1;
-    int tileHeightSpan = -1;
-    int invGlobalHeightRange = -1;
-    int showIsolines = -1;
-    int contourInterval = -1;
-    int invContourInterval = -1;
-    int autoContrast = -1;
-    int slopeScale = -1;
-    int texelsPerPixel = -1;
-    int contourFade = -1;
-    int shadeStep = -1;
-    int invShadeRadius = -1;
-    int demUvScale = -1;
-    int demUvOffset = -1;
-  } m_uniforms;
+  // Shader uniforms
+  struct Uniforms {
+    GLProgram &program;  // doit rester le premier membre
+
+    explicit Uniforms(GLProgram &p) : program(p) {}
+
+    Uniform<glm::mat4> projection{program, "u_projection"};
+    Uniform<glm::vec2> translate{program, "u_translate"};
+    Uniform<TextureUnit> demSampler{program, "u_demSampler"};
+    Uniform<TextureUnit> colorRampSampler{program, "u_colorRampSampler"};
+    Uniform<glm::vec2> demTexSize{program, "u_demTexSize"};
+    Uniform<glm::vec2> invDemTexSize{program, "u_invDemTexSize"};
+    Uniform<glm::vec3> sunVector{program, "u_sunVector"};
+    Uniform<bool> doShading{program, "u_doShading"};
+    Uniform<float> tileHeightMin{program, "u_tileHeightMin"};
+    Uniform<float> tileHeightSpan{program, "u_tileHeightSpan"};
+    Uniform<float> invGlobalHeightRange{program, "u_invGlobalHeightRange"};
+    Uniform<bool> showIsolines{program, "u_showIsolines"};
+    Uniform<float> contourInterval{program, "u_contourInterval"};
+    Uniform<float> invContourInterval{program, "u_invContourInterval"};
+    Uniform<float> autoContrast{program, "u_autoContrast"};
+    Uniform<glm::vec2> slopeScale{program, "u_slopeScale"};
+    Uniform<float> texelsPerPixel{program, "u_texelsPerPixel"};
+    Uniform<float> contourFade{program, "u_contourFade"};
+    Uniform<glm::vec2> shadeStep{program, "u_shadeStep"};
+    Uniform<float> invShadeRadius{program, "u_invShadeRadius"};
+    Uniform<glm::vec2> demUvScale{program, "u_demUvScale"};
+    Uniform<glm::vec2> demUvOffset{program, "u_demUvOffset"};
+  };
+
+  std::optional<Uniforms> m_uniforms;
 
   std::optional<int16_t> m_globalMinHeight;
 
