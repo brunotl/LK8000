@@ -84,7 +84,7 @@ class TerrainRendererGLES : public TerrainRenderer {
   bool ComputeTileQuad(const DemTile& tile, const ScreenProjection& proj,
                        const PixelRect& screenRect, TileQuad& outQuad) const;
 
-  void RenderTile(DemTile& tile, const TileQuad& quad);
+  void RenderTile(DemTile& tile, const TileQuad& quad, const FloatPoint& metersPerPixel);
 
   // OpenGL resources
   OpenGL::program_unique_ptr m_program;
@@ -97,26 +97,32 @@ class TerrainRendererGLES : public TerrainRenderer {
     int translate = -1;
     int demSampler = -1;
     int colorRampSampler = -1;
-    int demBoundsCore = -1;
-    int demBoundsFull = -1;
     int demTexSize = -1;
     int invDemTexSize = -1;
     int sunVector = -1;
     int doShading = -1;
-    int tileHeightRange = -1;
+    int tileHeightMin = -1;
     int tileHeightSpan = -1;
     int invGlobalHeightRange = -1;
     int showIsolines = -1;
     int contourInterval = -1;
+    int invContourInterval = -1;
     int autoContrast = -1;
-    int terrainWhiteness = -1;
-    int verticalExaggeration = -1;
+    int slopeScale = -1;
+    int texelsPerPixel = -1;
+    int contourFade = -1;
+    int shadeStep = -1;
+    int invShadeRadius = -1;
+    int demUvScale = -1;
+    int demUvOffset = -1;
   } m_uniforms;
 
   std::optional<int16_t> m_globalMinHeight;
 
   // State tracking for updates
   const TerrainColorRamp* m_lastColorRamp = nullptr;
+  double m_last_terrain_whiteness = 0.0;
+  short m_last_auto_contrast = 0;
 
   Mutex m_cacheMutex;
 
@@ -134,7 +140,7 @@ class TerrainRendererGLES : public TerrainRenderer {
 
   // Tile configuration
   static constexpr unsigned TILE_SIZE = 254;  // Base tile size (base + 2*overlap = 256, power of 2)
-  static constexpr int TILE_OVERLAP = 1;      // Applied on each edge for seamless sampling
+  static constexpr int TILE_OVERLAP = 4;      // Applied on each edge for seamless sampling
 
   // Color ramp texture dimensions
   static constexpr int COLOR_RAMP_WIDTH = 256;   // Height values

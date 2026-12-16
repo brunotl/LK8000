@@ -31,6 +31,11 @@ struct DemTile {
   glm::vec4 bounds{0, 0, 0, 0};
   glm::vec4 core_bounds{0, 0, 0, 0};  // Core without overlap
 
+  glm::vec2 metersPerTexel{0, 0};  // Meters per texel in X and Y directions
+
+  glm::vec2 uvScale{0, 0};   // UV scale for core region within the full tile
+  glm::vec2 uvOffset{0, 0};  // UV offset for core region within the full tile
+
   void SetTextureData(std::unique_ptr<uint8_t[]>&& data) {
     texture = nullptr;
     texture_data = std::move(data);
@@ -39,8 +44,9 @@ struct DemTile {
   GLTexture* GetTexture() {
     if (!texture && texture_data) {
       // Create OpenGL texture, must be done in main thread...
-      texture = std::make_unique<GLTexture>(GL_RGBA, width, height, GL_RGBA,
-                                            GL_UNSIGNED_BYTE, texture_data.get());
+      glPixelStorei(GL_UNPACK_ALIGNMENT, 1);
+      texture = std::make_unique<GLTexture>(
+          GL_RGB, width, height, GL_RGB, GL_UNSIGNED_BYTE, texture_data.get());
       texture->EnableInterpolation();
       texture_data = nullptr;
     }
