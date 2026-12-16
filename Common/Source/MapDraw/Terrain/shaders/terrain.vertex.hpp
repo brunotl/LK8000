@@ -18,23 +18,28 @@ attribute vec2 a_uv;       // Tile-local texture coordinate [0..1]
 uniform mat4 u_projection; // Projection matrix (map → clip-space)
 uniform vec2 u_translate;  // Per-tile translation in projected units
 
-varying vec2 v_uv;         // Passed to fragment shader for stable interpolation
+uniform vec2 u_demUvScale;       // core.zw / full.zw
+uniform vec2 u_demUvOffset;      // (core.xy - full.xy) / full.zw
+uniform vec2 u_shadeStep;        // u_invDemTexSize * u_shadeRadius
+
+varying vec2 v_demUV;
+varying vec2 v_tapL;
+varying vec2 v_tapR;
+varying vec2 v_tapD;
+varying vec2 v_tapU;
 
 void main() {
-    // 1. Construct vertex position in local tile space
     vec4 pos = vec4(position, 0.0, 1.0);
-
-    // 2. Apply translation for this tile (typically derived from world position)
     pos.xy += u_translate;
 
-    // 3. Apply projection transform (to clip-space)
     gl_Position = u_projection * pos;
 
-    // 4. Pass tile-local UV directly to fragment shader
-
-    // These UVs remain in [0,1] range and interpolate perfectly across the quad,
-    // avoiding precision drift at tile boundaries.
-    v_uv = a_uv;
+    vec2 uv = a_uv * u_demUvScale + u_demUvOffset;
+    v_demUV = uv;
+    v_tapL  = uv - vec2(u_shadeStep.x, 0.0);
+    v_tapR  = uv + vec2(u_shadeStep.x, 0.0);
+    v_tapD  = uv - vec2(0.0, u_shadeStep.y);
+    v_tapU  = uv + vec2(0.0, u_shadeStep.y);
 }
 
 )glsl";

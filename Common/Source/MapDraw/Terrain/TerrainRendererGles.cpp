@@ -13,6 +13,7 @@
 
 #include <GLES2/gl2.h>
 #include <GLES2/gl2ext.h>
+#include <array>
 
 #define GLM_FORCE_CTOR_INIT
 #include <glm/glm.hpp>
@@ -31,6 +32,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstdint>
 
 namespace {
 
@@ -71,20 +73,20 @@ bool DrawIsoLines() {
 float ContourInterval(float metersPerPixel) {
   // Target: ~5-10 pixels between contour lines for readability
   // TODO : maybe it need to repends of screen density (dpi)
-  float targetSpacing = 7.5f;  // pixels
+  float targetSpacing = 10.0f;  // pixels
   float heightPerScreen = metersPerPixel * targetSpacing;
 
-  // Round to "nice" intervals: 1, 2, 5, 10, 20, 50, 100, 200, 500, 1000, etc.
-  float intervals[] = {1,   2,   5,    10,   20,   50,   100,
-                       200, 500, 1000, 2000, 5000, 10000};
+  // Round to "nice" intervals: 10, 20, 50, 100, 200, 500, 1000, etc.
+  auto intervals = std::to_array<float>(
+      {50, 100, 200, 500, 1000, 2000, 5000, 10000});
 
-  float bestInterval = intervals[12];
-  for (int i = 0; i < 13; i++) {
-    if (intervals[i] >= heightPerScreen) {
-      bestInterval = intervals[i];
+  float bestInterval = intervals.back();
+  for (auto interval : intervals) {
+    if (interval >= heightPerScreen) {
+      bestInterval = interval;
       break;
     }
-    bestInterval = intervals[i];
+    bestInterval = interval;
   }
 
   return bestInterval;
@@ -142,26 +144,30 @@ void TerrainRendererGLES::InitShaders() {
   m_uniforms.demSampler = m_program->GetUniformLocation("u_demSampler");
   m_uniforms.colorRampSampler =
       m_program->GetUniformLocation("u_colorRampSampler");
-  m_uniforms.demBoundsCore = m_program->GetUniformLocation("u_demBoundsCore");
-  m_uniforms.demBoundsFull = m_program->GetUniformLocation("u_demBoundsFull");
   m_uniforms.demTexSize = m_program->GetUniformLocation("u_demTexSize");
   m_uniforms.invDemTexSize = m_program->GetUniformLocation("u_invDemTexSize");
   m_uniforms.sunVector = m_program->GetUniformLocation("u_sunVector");
   m_uniforms.doShading = m_program->GetUniformLocation("u_doShading");
-  m_uniforms.tileHeightRange =
-      m_program->GetUniformLocation("u_tileHeightRange");
-  m_uniforms.tileHeightSpan =
-      m_program->GetUniformLocation("u_tileHeightSpan");
+  m_uniforms.tileHeightMin = m_program->GetUniformLocation("u_tileHeightMin");
+  m_uniforms.tileHeightSpan = m_program->GetUniformLocation("u_tileHeightSpan");
   m_uniforms.invGlobalHeightRange =
       m_program->GetUniformLocation("u_invGlobalHeightRange");
 
   m_uniforms.showIsolines = m_program->GetUniformLocation("u_showIsolines");
-  m_uniforms.contourInterval = m_program->GetUniformLocation("u_contourInterval");
+  m_uniforms.contourInterval =
+      m_program->GetUniformLocation("u_contourInterval");
+  m_uniforms.invContourInterval =
+      m_program->GetUniformLocation("u_invContourInterval");
 
   m_uniforms.autoContrast = m_program->GetUniformLocation("u_autoContrast");
-  m_uniforms.terrainWhiteness = m_program->GetUniformLocation("u_terrainWhiteness");
-  m_uniforms.verticalExaggeration =
-      m_program->GetUniformLocation("u_verticalExaggeration");
+  m_uniforms.slopeScale = m_program->GetUniformLocation("u_slopeScale");
+
+  m_uniforms.texelsPerPixel = m_program->GetUniformLocation("u_texelsPerPixel");
+  m_uniforms.contourFade = m_program->GetUniformLocation("u_contourFade");
+  m_uniforms.shadeStep = m_program->GetUniformLocation("u_shadeStep");
+  m_uniforms.invShadeRadius = m_program->GetUniformLocation("u_invShadeRadius");
+  m_uniforms.demUvScale = m_program->GetUniformLocation("u_demUvScale");
+  m_uniforms.demUvOffset = m_program->GetUniformLocation("u_demUvOffset");
 }
 
 void TerrainRendererGLES::UpdateMinAltitude(int16_t Altitude) {
@@ -200,12 +206,16 @@ std::vector<RGB8Color> TerrainRendererGLES::BuildColorRampData() {
   double max_height = terrain_ramp.colors.back().height;
   double scale = (max_height - min_height) / 256.0;
 
+  short auto_contrast = GetContrast();
+
   for (int h = 0; h < COLOR_RAMP_WIDTH; ++h) {
     const RGB8Color base = ColorRampLookup(h * scale + min_height, terrain_ramp);
 
     for (int y = 0; y < COLOR_RAMP_HEIGHT; ++y) {
       const int mag = y - halfHeight;
-      const RGB8Color final = TerrainShading(tshadow, thighlight, mag, base);
+      RGB8Color final =
+          TerrainShading(tshadow, thighlight, mag * auto_contrast / 128, base);
+      final = terrain_lightness(final, TerrainWhiteness);
 
       texData[y * COLOR_RAMP_WIDTH + h] = final;
     }
@@ -217,14 +227,21 @@ std::vector<RGB8Color> TerrainRendererGLES::BuildColorRampData() {
 void TerrainRendererGLES::UpdateColorRampTexture() {
   auto* colorRamp = &TerrainColorRamps::at(TerrainRamp);
 
+  short auto_contrast = GetContrast();
+
   if (m_colorRampTexture) {
+
     // Check if update needed
-    if (colorRamp == m_lastColorRamp) {
+    if (colorRamp == m_lastColorRamp &&
+        m_last_terrain_whiteness == TerrainWhiteness &&
+        m_last_auto_contrast == auto_contrast) {
       return;
     }
   }
   m_globalMinHeight.reset();
   m_lastColorRamp = colorRamp;
+  m_last_terrain_whiteness = TerrainWhiteness;
+  m_last_auto_contrast = auto_contrast;
 
   std::vector<RGB8Color> texData = BuildColorRampData();
 
@@ -314,7 +331,7 @@ bool TerrainRendererGLES::ComputeTileQuad(const DemTile& tile,
   return aabb.Intersects(screenRect);
 }
 
-void TerrainRendererGLES::RenderTile(DemTile& tile, const TileQuad& quad) {
+void TerrainRendererGLES::RenderTile(DemTile& tile, const TileQuad& quad, const FloatPoint& metersPerPixel) {
   // Bind DEM texture
   glActiveTexture(GL_TEXTURE0);
   auto texture = tile.GetTexture();
@@ -325,15 +342,48 @@ void TerrainRendererGLES::RenderTile(DemTile& tile, const TileQuad& quad) {
   glUniform1i(m_uniforms.demSampler, 0);
 
   // Set tile-specific uniforms
-  glUniform2f(m_uniforms.tileHeightRange, tile.min_height, tile.max_height);
+  glUniform1f(m_uniforms.tileHeightMin, static_cast<float>(tile.min_height));
   glUniform1f(m_uniforms.tileHeightSpan,
               static_cast<float>(tile.max_height - tile.min_height));
-  glUniform4fv(m_uniforms.demBoundsFull, 1, glm::value_ptr(tile.bounds));
-  glUniform4fv(m_uniforms.demBoundsCore, 1, glm::value_ptr(tile.core_bounds));
-  glUniform2f(m_uniforms.demTexSize, tile.width, tile.height);
-  glUniform2f(m_uniforms.invDemTexSize,
-              1.0f / static_cast<float>(tile.width),
-              1.0f / static_cast<float>(tile.height));
+
+  glUniform2f(m_uniforms.demTexSize, static_cast<float>(tile.width), static_cast<float>(tile.height));
+  glUniform2f(m_uniforms.invDemTexSize, 1.0f / tile.width, 1.0f / tile.height);
+
+  glUniform2f(m_uniforms.slopeScale, 1.25 / tile.metersPerTexel.x, 1.25 / tile.metersPerTexel.y);
+
+  glUniform2f(m_uniforms.demUvScale,  tile.uvScale.x,  tile.uvScale.y);
+  glUniform2f(m_uniforms.demUvOffset, tile.uvOffset.x, tile.uvOffset.y);
+
+  // tile.bounds = {minLon, minLat, lonSpan, latSpan} (= boundsFull)
+  const double latCenter = tile.bounds.y + tile.bounds.w * 0.5;
+  const double degPerTexelLon = tile.bounds.z / static_cast<double>(tile.width);
+  const double degPerTexelLat =
+      tile.bounds.w / static_cast<double>(tile.height);
+
+  // deg -> meters at tile center latitude (convergence of meridians matters)
+  const double rad = latCenter * PI / 180.0;
+  const double metersPerDegLat =
+      111132.92 - 559.82 * std::cos(2.0 * rad) + 1.175 * std::cos(4.0 * rad);
+  const double metersPerDegLon =
+      111412.84 * std::cos(rad) - 93.5 * std::cos(3.0 * rad);
+
+  const float texelsPerPixel =
+      std::clamp(static_cast<float>(std::max(
+                     metersPerPixel.x / (degPerTexelLon * metersPerDegLon),
+                     metersPerPixel.y / (degPerTexelLat * metersPerDegLat))),
+                 1.0f / 64.0f, 64.0f);
+  glUniform1f(m_uniforms.texelsPerPixel, texelsPerPixel);
+
+
+  const float R =
+      std::clamp(std::max(2.0f, texelsPerPixel), 1.0f, TILE_OVERLAP - 1.0f);
+  const float fade = 1.0f - glm::smoothstep(1.0f, 3.0f, texelsPerPixel);
+
+  glUniform1f(m_uniforms.contourFade, fade);
+
+  glUniform2f(m_uniforms.shadeStep, R / static_cast<float>(tile.width), R / static_cast<float>(tile.height));       // texW/texH = DEM texture size
+  glUniform1f(m_uniforms.invShadeRadius, 0.5f / R);
+
   // Build vertex data: position (x,y) + UV (u,v)
   const GLfloat vertices[] = {
       quad.vertices[0].x, quad.vertices[0].y, 0.0f, 0.0f,  // TL
@@ -369,6 +419,7 @@ void TerrainRendererGLES::Draw(LKSurface& Surface, const PixelRect& screenRect,
   m_tileLoader->next_frame();
 
   // Clear background
+  // TODO: this could be optimized by only clearing the regions that need it
   Surface.FillRect(&screenRect, MapWindow::hInvBackgroundBrush[BgMapColor]);
 
   if (!m_program) {
@@ -407,16 +458,13 @@ void TerrainRendererGLES::Draw(LKSurface& Surface, const PixelRect& screenRect,
   // Iso-lines settings
   glUniform1i(m_uniforms.showIsolines, DrawIsoLines());
   const FloatPoint& metersPerPixel = proj.GetMetersPerPixel();
-  glUniform1f(m_uniforms.contourInterval, ContourInterval(metersPerPixel.x));
+  const float contourInterval = ContourInterval(Length(metersPerPixel));
+  glUniform1f(m_uniforms.contourInterval, contourInterval);
+  glUniform1f(m_uniforms.invContourInterval, 1.0f / contourInterval);
 
-  // Pass contrast and whiteness to shader
+  // Pass contrast to shader (whiteness handled in Color Ramp)
   CalculateAutoContrast(MapWindow::zoom.RealScale());
   glUniform1f(m_uniforms.autoContrast, static_cast<float>(GetContrast()) / 128.0f);
-  glUniform1f(m_uniforms.terrainWhiteness, TerrainWhiteness);
-
-  // Apply vertical exaggeration, similar to the memory renderer's hscale
-  const float verticalExaggeration = std::max(1.0f, Length(metersPerPixel) / 16.f);
-  glUniform1f(m_uniforms.verticalExaggeration, verticalExaggeration);
 
   // Shading settings
   bool doShading = DoShading();
@@ -449,7 +497,7 @@ void TerrainRendererGLES::Draw(LKSurface& Surface, const PixelRect& screenRect,
   glActiveTexture(GL_TEXTURE0);
 
   AtScopeExit(&) {
-    // Cleanup OpenGL state
+    // Cleanup OpenGL state at exit
     glActiveTexture(GL_TEXTURE0);
     glBindTexture(GL_TEXTURE_2D, 0);
     GLArrayBuffer::Unbind();
@@ -489,7 +537,7 @@ void TerrainRendererGLES::Draw(LKSurface& Surface, const PixelRect& screenRect,
             // Compute screen quad and cull
             TileQuad quad;
             if (ComputeTileQuad(*tile, proj, screenRect, quad)) {
-              RenderTile(*tile, quad);
+              RenderTile(*tile, quad, metersPerPixel);
               visible_count++;
             }
           }
@@ -529,20 +577,32 @@ TerrainRendererGLES::CreateTile(unsigned lod, int tileRow, int tileCol) {
     return nullptr;
   }
 
-  const unsigned zoomStep = std::max(1u, lod);
-  const unsigned effectiveTilePx = TILE_SIZE * zoomStep;
+  const int zoomStep = std::max<int>(1, lod);
+  const int effectiveTilePx = TILE_SIZE * zoomStep;
+
+  const int overlap = TILE_OVERLAP * zoomStep;
 
   // Calculate core tile region (without overlap)
-  const int colCore0 = tileCol * static_cast<int>(effectiveTilePx);
-  const int rowCore0 = tileRow * static_cast<int>(effectiveTilePx);
-  const auto coreW = std::min<unsigned>(demCols - colCore0, effectiveTilePx);
-  const auto coreH = std::min<unsigned>(demRows - rowCore0, effectiveTilePx);
+  const int colCore0 = tileCol * effectiveTilePx;
+  const int rowCore0 = tileRow * effectiveTilePx;
+
+  const auto coreW = std::min(demCols - colCore0, effectiveTilePx);
+  const auto coreH = std::min(demRows - rowCore0, effectiveTilePx);
+
 
   // Add overlap padding for seamless sampling
-  const int col0 = std::max(0, colCore0 - TILE_OVERLAP);
-  const int row0 = std::max(0, rowCore0 - TILE_OVERLAP);
-  const auto w = std::min<unsigned>(demCols - col0, coreW + 2 * TILE_OVERLAP);
-  const auto h = std::min<unsigned>(demRows - row0, coreH + 2 * TILE_OVERLAP);
+  const int col0 = std::max(0, colCore0 - overlap);
+  const int row0 = std::max(0, rowCore0 - overlap);
+
+  // texture size first (ceil), then the source extent derived from it
+  const int texW = (std::min(demCols - col0, coreW + 2 * overlap) + zoomStep - 1) / zoomStep;
+  const int texH = (std::min(demRows - row0, coreH + 2 * overlap) + zoomStep - 1) / zoomStep;
+  if (texW <= 0 || texH <= 0) {
+    return nullptr;
+  }
+
+  const int w = texW * zoomStep;   // exact multiple of zoomStep
+  const int h = texH * zoomStep;
 
   if (w == 0 || h == 0) {
     return nullptr;
@@ -552,15 +612,15 @@ TerrainRendererGLES::CreateTile(unsigned lod, int tileRow, int tileCol) {
   tile->lod = lod;
   tile->row = tileRow;
   tile->col = tileCol;
-
-  // Calculate texture dimensions (downsampled by LOD)
-  const unsigned texW = w / zoomStep;
-  const unsigned texH = h / zoomStep;
-  if (texW == 0 || texH == 0) {
-    return nullptr;
-  }
   tile->width = texW;
   tile->height = texH;
+
+  // X: lon increases with col
+  tile->uvScale  = glm::vec2(double(coreW) / w, double(coreH) / h);
+  // Y flipped: lat decreases with row
+  tile->uvOffset = glm::vec2(double(colCore0 - col0) / w,
+                            double((row0 + h) - (rowCore0 + coreH)) / h);
+
   // Compute geographic bounds
   const double invDemCols = 1.0 / demCols;
   const double invDemRows = 1.0 / demRows;
@@ -595,12 +655,9 @@ TerrainRendererGLES::CreateTile(unsigned lod, int tileRow, int tileCol) {
       METERS_PER_DEG_LAT * glm::cos(glm::radians(latCenter));
   const double degPerTexelLon = tile->bounds.z / texW;
   const double degPerTexelLat = tile->bounds.w / texH;
-  const double metersPerTexelX = degPerTexelLon * metersPerDegLon;
-  const double metersPerTexelY = degPerTexelLat * METERS_PER_DEG_LAT;
-  const float invMetersPerTexelX2 =
-      1.0f / (2.0f * static_cast<float>(metersPerTexelX));
-  const float invMetersPerTexelY2 =
-      1.0f / (2.0f * static_cast<float>(metersPerTexelY));
+
+  tile->metersPerTexel = glm::vec2(degPerTexelLon * metersPerDegLon,
+                                   degPerTexelLat * METERS_PER_DEG_LAT);
 
   const size_t demStride = demCols;
 
@@ -617,20 +674,18 @@ TerrainRendererGLES::CreateTile(unsigned lod, int tileRow, int tileCol) {
   };
 
   // Allocate height cache
-  const unsigned cacheW = texW + 2;
-  const unsigned cacheH = texH + 2;
-  auto heightCache = std::make_unique<int16_t[]>(cacheW * cacheH);
+  auto heightCache = std::make_unique<int16_t[]>(texW * texH);
 
   int16_t minH = std::numeric_limits<int16_t>::max();
   int16_t maxH = std::numeric_limits<int16_t>::min();
 
-  rows_span<int16_t> height_array(heightCache.get(), cacheW);
+  rows_span<int16_t> height_array(heightCache.get(), texW);
 
   // First pass: fill cache + compute min/max
-  for (unsigned r = 0; r < cacheH; ++r) {
+  for (int r = 0; r < texH; ++r) {
     auto height_row = height_array[r];
-    for (unsigned c = 0; c < cacheW; ++c) {
-      const int16_t h = getHeight(r - 1, c - 1);
+    for (int c = 0; c < texW; ++c) {
+      const int16_t h = getHeight(r, c);
       height_row[c] = h;
       if (h != TERRAIN_INVALID) {
         minH = std::min(minH, h);
@@ -646,59 +701,43 @@ TerrainRendererGLES::CreateTile(unsigned lod, int tileRow, int tileCol) {
   tile->min_height = minH;
   tile->max_height = maxH;
 
-  // Normalize height to 0-255 range for texture storage
-  const float heightScale = (maxH > minH) ? 255.0f / (maxH - minH) : 0.0f;
+  const float span = maxH - minH;
+  const float step = span > 0.0f ? span / 255.0f : 1.0f;  // guard flat tiles
 
-  // Second pass: generate texture (RGBA = normal.xyz, height.a)
-  auto textureData = std::make_unique<uint8_t[]>(texW * texH * 4);
-  rows_span<uint8_t> texture_array(textureData.get(), texW * 4);
+  // Second pass: generate texture
+  //   R:	Height quantized with rounding, 0 to 255 over the tile range
+  //   G:	Residual inside that step, mapped to 0..255
+  //   B:	255 if valid, 0 if void
+  auto textureData = std::make_unique<uint8_t[]>(texW * texH * 3);
+  rows_span<uint8_t> texture_array(textureData.get(), texW * 3);
 
-  for (size_t r = 0; r < texH; ++r) {
+  for (int r = 0; r < texH; ++r) {
     auto texture_row = texture_array[r];
+    auto height_row = height_array[r];
 
-    auto height_row_prev = height_array[r];
-    auto height_row = height_array[r + 1];
-    auto height_row_next = height_array[r + 2];
+    for (int c = 0; c < texW; ++c) {
+      const int idx = c * 3;
+      const int16_t hC = height_row[c];
 
-    for (size_t c = 0; c < texW; ++c) {
-      const size_t idx = c * 4;
-      const int16_t hC = height_row[c + 1];
+      uint8_t* px = std::next(texture_row, idx);
 
       if (hC == TERRAIN_INVALID) {
-        std::fill_n(texture_row + idx, 4, 0);
+        std::fill_n(px, 3, 0);
         continue;
       }
 
-      // Store normalized height in alpha channel
-      texture_row[idx + 3] = static_cast<uint8_t>((hC - minH) * heightScale);
+      auto normalise = [](float v) -> float {
+        return std::clamp(v, 0.0f, 255.0f);
+      };
 
-      // Compute surface normal for lighting
-      const int16_t hL = height_row[c];
-      const int16_t hR = height_row[c + 2];
-      const int16_t hD = height_row_prev[c + 1];
-      const int16_t hU = height_row_next[c + 1];
+      // per pixel, hC valid:
+      const float relative = hC - minH;
+      const float q = normalise(std::round(relative / step));
+      const float res = ((relative - q * step) / step) + 0.5f;  // in [0., 1.]
 
-      // Check if all neighbors are valid
-      if (hL == TERRAIN_INVALID || hR == TERRAIN_INVALID ||
-          hD == TERRAIN_INVALID || hU == TERRAIN_INVALID) {
-        // Neutral normal (pointing up)
-        texture_row[idx + 0] = 128;
-        texture_row[idx + 1] = 128;
-        texture_row[idx + 2] = 255;
-        continue;
-      }
-
-      // Calculate slopes in meters
-      const float slopeX = static_cast<float>(hR - hL) * invMetersPerTexelX2;
-      const float slopeY = static_cast<float>(hU - hD) * invMetersPerTexelY2;
-      // Compute and normalize surface normal
-      glm::vec3 norm = glm::normalize(glm::vec3(-slopeX, slopeY, 1.0f));
-      // Encode normal in RGB channels (map from [-1,1] to [0,255])
-      norm = (norm * 0.5f + 0.5f) * 255.0f;
-
-      texture_row[idx + 0] = static_cast<uint8_t>(norm.x);
-      texture_row[idx + 1] = static_cast<uint8_t>(norm.y);
-      texture_row[idx + 2] = static_cast<uint8_t>(norm.z);
+      px[0] = static_cast<uint8_t>(q);
+      px[1] = static_cast<uint8_t>(std::lround(normalise((res) * 255.0f)));
+      px[2] = 255;  // valid
     }
   }
 
