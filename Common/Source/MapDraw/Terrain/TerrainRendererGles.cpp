@@ -24,6 +24,7 @@
 #include "Screen/OpenGL/Texture.hpp"
 #include "Screen/OpenGL/Buffer.hpp"
 #include "Screen/OpenGL/Globals.hpp"
+#include "Screen/OpenGL/Uniform.h"
 
 #include "shaders/terrain.fragment.hpp"
 #include "shaders/terrain.vertex.hpp"
@@ -137,37 +138,7 @@ void TerrainRendererGLES::InitShaders() {
   m_program->BindAttribLocation(OpenGL::Attribute::TEXCOORD, "a_uv");
 
   OpenGL::LinkProgram(*m_program);
-
-  // Cache uniform locations
-  m_uniforms.projection = m_program->GetUniformLocation("u_projection");
-  m_uniforms.translate = m_program->GetUniformLocation("u_translate");
-  m_uniforms.demSampler = m_program->GetUniformLocation("u_demSampler");
-  m_uniforms.colorRampSampler =
-      m_program->GetUniformLocation("u_colorRampSampler");
-  m_uniforms.demTexSize = m_program->GetUniformLocation("u_demTexSize");
-  m_uniforms.invDemTexSize = m_program->GetUniformLocation("u_invDemTexSize");
-  m_uniforms.sunVector = m_program->GetUniformLocation("u_sunVector");
-  m_uniforms.doShading = m_program->GetUniformLocation("u_doShading");
-  m_uniforms.tileHeightMin = m_program->GetUniformLocation("u_tileHeightMin");
-  m_uniforms.tileHeightSpan = m_program->GetUniformLocation("u_tileHeightSpan");
-  m_uniforms.invGlobalHeightRange =
-      m_program->GetUniformLocation("u_invGlobalHeightRange");
-
-  m_uniforms.showIsolines = m_program->GetUniformLocation("u_showIsolines");
-  m_uniforms.contourInterval =
-      m_program->GetUniformLocation("u_contourInterval");
-  m_uniforms.invContourInterval =
-      m_program->GetUniformLocation("u_invContourInterval");
-
-  m_uniforms.autoContrast = m_program->GetUniformLocation("u_autoContrast");
-  m_uniforms.slopeScale = m_program->GetUniformLocation("u_slopeScale");
-
-  m_uniforms.texelsPerPixel = m_program->GetUniformLocation("u_texelsPerPixel");
-  m_uniforms.contourFade = m_program->GetUniformLocation("u_contourFade");
-  m_uniforms.shadeStep = m_program->GetUniformLocation("u_shadeStep");
-  m_uniforms.invShadeRadius = m_program->GetUniformLocation("u_invShadeRadius");
-  m_uniforms.demUvScale = m_program->GetUniformLocation("u_demUvScale");
-  m_uniforms.demUvOffset = m_program->GetUniformLocation("u_demUvOffset");
+  m_uniforms.emplace(*m_program);
 }
 
 void TerrainRendererGLES::UpdateMinAltitude(int16_t Altitude) {
@@ -339,20 +310,21 @@ void TerrainRendererGLES::RenderTile(DemTile& tile, const TileQuad& quad, const 
     return;
   }
   texture->Bind();
-  glUniform1i(m_uniforms.demSampler, 0);
+  Uniforms &u = *m_uniforms;
+
+  u.demSampler.Set(TextureUnit{0});
 
   // Set tile-specific uniforms
-  glUniform1f(m_uniforms.tileHeightMin, static_cast<float>(tile.min_height));
-  glUniform1f(m_uniforms.tileHeightSpan,
-              static_cast<float>(tile.max_height - tile.min_height));
+  u.tileHeightMin.Set(static_cast<float>(tile.min_height));
+  u.tileHeightSpan.Set(static_cast<float>(tile.max_height - tile.min_height));
 
-  glUniform2f(m_uniforms.demTexSize, static_cast<float>(tile.width), static_cast<float>(tile.height));
-  glUniform2f(m_uniforms.invDemTexSize, 1.0f / tile.width, 1.0f / tile.height);
+  u.demTexSize.Set({static_cast<float>(tile.width), static_cast<float>(tile.height)});
+  u.invDemTexSize.Set({1.0f / tile.width, 1.0f / tile.height});
 
-  glUniform2f(m_uniforms.slopeScale, 1.25 / tile.metersPerTexel.x, 1.25 / tile.metersPerTexel.y);
+  u.slopeScale.Set({1.25 / tile.metersPerTexel.x, 1.25 / tile.metersPerTexel.y});
 
-  glUniform2f(m_uniforms.demUvScale,  tile.uvScale.x,  tile.uvScale.y);
-  glUniform2f(m_uniforms.demUvOffset, tile.uvOffset.x, tile.uvOffset.y);
+  u.demUvScale.Set({tile.uvScale.x, tile.uvScale.y});
+  u.demUvOffset.Set({tile.uvOffset.x, tile.uvOffset.y});
 
   // tile.bounds = {minLon, minLat, lonSpan, latSpan} (= boundsFull)
   const double latCenter = tile.bounds.y + tile.bounds.w * 0.5;
@@ -372,17 +344,17 @@ void TerrainRendererGLES::RenderTile(DemTile& tile, const TileQuad& quad, const 
                      metersPerPixel.x / (degPerTexelLon * metersPerDegLon),
                      metersPerPixel.y / (degPerTexelLat * metersPerDegLat))),
                  1.0f / 64.0f, 64.0f);
-  glUniform1f(m_uniforms.texelsPerPixel, texelsPerPixel);
+  u.texelsPerPixel.Set(texelsPerPixel);
 
 
   const float R =
       std::clamp(std::max(2.0f, texelsPerPixel), 1.0f, TILE_OVERLAP - 1.0f);
   const float fade = 1.0f - glm::smoothstep(1.0f, 3.0f, texelsPerPixel);
 
-  glUniform1f(m_uniforms.contourFade, fade);
+  u.contourFade.Set(fade);
 
-  glUniform2f(m_uniforms.shadeStep, R / static_cast<float>(tile.width), R / static_cast<float>(tile.height));       // texW/texH = DEM texture size
-  glUniform1f(m_uniforms.invShadeRadius, 0.5f / R);
+  u.shadeStep.Set(glm::vec2{R / static_cast<float>(tile.width), R / static_cast<float>(tile.height)});       // texW/texH = DEM texture size
+  u.invShadeRadius.Set(0.5f / R);
 
   // Build vertex data: position (x,y) + UV (u,v)
   const GLfloat vertices[] = {
@@ -449,26 +421,26 @@ void TerrainRendererGLES::Draw(LKSurface& Surface, const PixelRect& screenRect,
 
   // Bind shader program
   m_program->Use();
+  Uniforms &u = *m_uniforms;
 
   // Set global uniforms
-  glUniformMatrix4fv(m_uniforms.projection, 1, GL_FALSE,
-                     glm::value_ptr(OpenGL::projection_matrix));
-  glUniform2f(m_uniforms.translate, OpenGL::translate.x, OpenGL::translate.y);
+  u.projection.Set(OpenGL::projection_matrix);
+  u.translate.Set(glm::vec2{OpenGL::translate.x, OpenGL::translate.y});
 
   // Iso-lines settings
-  glUniform1i(m_uniforms.showIsolines, DrawIsoLines());
+  u.showIsolines.Set(DrawIsoLines());
   const FloatPoint& metersPerPixel = proj.GetMetersPerPixel();
   const float contourInterval = ContourInterval(Length(metersPerPixel));
-  glUniform1f(m_uniforms.contourInterval, contourInterval);
-  glUniform1f(m_uniforms.invContourInterval, 1.0f / contourInterval);
+  u.contourInterval.Set(contourInterval);
+  u.invContourInterval.Set(1.0f / contourInterval);
 
   // Pass contrast to shader (whiteness handled in Color Ramp)
   CalculateAutoContrast(MapWindow::zoom.RealScale());
-  glUniform1f(m_uniforms.autoContrast, static_cast<float>(GetContrast()) / 128.0f);
+  u.autoContrast.Set(static_cast<float>(GetContrast()) / 128.0f);
 
   // Shading settings
   bool doShading = DoShading();
-  glUniform1i(m_uniforms.doShading, doShading);
+  u.doShading.Set(doShading);
   if (doShading) {
     // calculate sunlight vector
     const double fudgeelevation =
@@ -485,7 +457,7 @@ void TerrainRendererGLES::Draw(LKSurface& Surface, const PixelRect& screenRect,
     const glm::mat4 mapMatrix = proj.ToGLM();
     sunVector =
         glm::normalize(glm::vec3(mapMatrix * glm::vec4(sunVector, 0.0f)));
-    glUniform3fv(m_uniforms.sunVector, 1, glm::value_ptr(sunVector));
+    u.sunVector.Set(sunVector);
   }
 
   // Bind color ramp texture
@@ -493,7 +465,7 @@ void TerrainRendererGLES::Draw(LKSurface& Surface, const PixelRect& screenRect,
   if (m_colorRampTexture) {
     m_colorRampTexture->Bind();
   }
-  glUniform1i(m_uniforms.colorRampSampler, 1);
+  u.colorRampSampler.Set(TextureUnit{1});
   glActiveTexture(GL_TEXTURE0);
 
   AtScopeExit(&) {
@@ -513,8 +485,8 @@ void TerrainRendererGLES::Draw(LKSurface& Surface, const PixelRect& screenRect,
 
   // Set the reciprocal global height range used by the shader.
   const GLfloat heightRange = max_height - min_height;
-  glUniform1f(m_uniforms.invGlobalHeightRange,
-              std::abs(heightRange) > 1.0e-6f ? 1.0f / heightRange : 0.0f);
+  u.invGlobalHeightRange.Set(
+      std::abs(heightRange) > 1.0e-6f ? 1.0f / heightRange : 0.0f);
 
   const unsigned effectiveTilePx = TILE_SIZE * visible.lodZoom;
   const int tileCol0 = visible.col0 / effectiveTilePx;
