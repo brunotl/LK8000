@@ -99,10 +99,13 @@ class TerrainRendererGLES : public TerrainRenderer {
     int colorRampSampler = -1;
     int demBoundsCore = -1;
     int demBoundsFull = -1;
+    int demTexSize = -1;
+    int invDemTexSize = -1;
     int sunVector = -1;
     int doShading = -1;
     int tileHeightRange = -1;
-    int globalHeightRange = -1;
+    int tileHeightSpan = -1;
+    int invGlobalHeightRange = -1;
     int showIsolines = -1;
     int contourInterval = -1;
     int autoContrast = -1;
