@@ -144,12 +144,16 @@ void TerrainRendererGLES::InitShaders() {
       m_program->GetUniformLocation("u_colorRampSampler");
   m_uniforms.demBoundsCore = m_program->GetUniformLocation("u_demBoundsCore");
   m_uniforms.demBoundsFull = m_program->GetUniformLocation("u_demBoundsFull");
+  m_uniforms.demTexSize = m_program->GetUniformLocation("u_demTexSize");
+  m_uniforms.invDemTexSize = m_program->GetUniformLocation("u_invDemTexSize");
   m_uniforms.sunVector = m_program->GetUniformLocation("u_sunVector");
   m_uniforms.doShading = m_program->GetUniformLocation("u_doShading");
   m_uniforms.tileHeightRange =
       m_program->GetUniformLocation("u_tileHeightRange");
-  m_uniforms.globalHeightRange =
-      m_program->GetUniformLocation("u_globalHeightRange");
+  m_uniforms.tileHeightSpan =
+      m_program->GetUniformLocation("u_tileHeightSpan");
+  m_uniforms.invGlobalHeightRange =
+      m_program->GetUniformLocation("u_invGlobalHeightRange");
 
   m_uniforms.showIsolines = m_program->GetUniformLocation("u_showIsolines");
   m_uniforms.contourInterval = m_program->GetUniformLocation("u_contourInterval");
@@ -322,9 +326,14 @@ void TerrainRendererGLES::RenderTile(DemTile& tile, const TileQuad& quad) {
 
   // Set tile-specific uniforms
   glUniform2f(m_uniforms.tileHeightRange, tile.min_height, tile.max_height);
+  glUniform1f(m_uniforms.tileHeightSpan,
+              static_cast<float>(tile.max_height - tile.min_height));
   glUniform4fv(m_uniforms.demBoundsFull, 1, glm::value_ptr(tile.bounds));
   glUniform4fv(m_uniforms.demBoundsCore, 1, glm::value_ptr(tile.core_bounds));
-
+  glUniform2f(m_uniforms.demTexSize, tile.width, tile.height);
+  glUniform2f(m_uniforms.invDemTexSize,
+              1.0f / static_cast<float>(tile.width),
+              1.0f / static_cast<float>(tile.height));
   // Build vertex data: position (x,y) + UV (u,v)
   const GLfloat vertices[] = {
       quad.vertices[0].x, quad.vertices[0].y, 0.0f, 0.0f,  // TL
@@ -454,8 +463,10 @@ void TerrainRendererGLES::Draw(LKSurface& Surface, const PixelRect& screenRect,
   GLfloat min_height = terrain_ramp.colors.front().height + m_globalMinHeight.value_or(0);
   GLfloat max_height = terrain_ramp.colors.back().height + m_globalMinHeight.value_or(0);
 
-  // Set global height range
-  glUniform2f(m_uniforms.globalHeightRange, min_height, max_height);
+  // Set the reciprocal global height range used by the shader.
+  const GLfloat heightRange = max_height - min_height;
+  glUniform1f(m_uniforms.invGlobalHeightRange,
+              std::abs(heightRange) > 1.0e-6f ? 1.0f / heightRange : 0.0f);
 
   const unsigned effectiveTilePx = TILE_SIZE * visible.lodZoom;
   const int tileCol0 = visible.col0 / effectiveTilePx;
