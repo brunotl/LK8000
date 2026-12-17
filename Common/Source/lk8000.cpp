@@ -276,6 +276,12 @@ bool Startup(const TCHAR* szCmdLine) {
     return -1;
   }
 
+#ifdef ENABLE_OPENGL
+  DebugLog("OpenGL Vendor:   %s\n", glGetString(GL_VENDOR));
+  DebugLog("OpenGL Renderer: %s\n", glGetString(GL_RENDERER));
+  DebugLog("OpenGL Version:  %s\n", glGetString(GL_VERSION));
+#endif    
+
 #ifdef ANDROID
   LK8000Activity* activity = LK8000Activity::Get();
   assert(activity);
@@ -520,7 +526,7 @@ int main(int argc, char *argv[]) {
 
   ScreenGlobalInit InitScreen;
   SoundGlobalInit InitSound;
-  
+
   auto pSaveScreen = std::make_unique<CScreenOrientation>(LKGetLocalPath());
 
 #ifndef DOCTEST_CONFIG_DISABLE
