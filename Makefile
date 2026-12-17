@@ -327,7 +327,12 @@ ifeq ($(CONFIG_LINUX),y)
  USE_SOUND_EXTDEV ?=n
 
 # by default use OpenGL if available
- OPENGL  ?=$(shell $(PKG_CONFIG) --exists gl && echo y)
+ OPENGL  ?=$(shell $(PKG_CONFIG) --exists opengl && echo y)
+ifeq ($(OPENGL),y) 
+# by default enable GLES2 if OpenGL is available
+ GLES2  ?=$(shell $(PKG_CONFIG) --exists glesv2 && echo y)
+endif
+
 
  ifneq ($(OPENGL),y)
  #no OpenGL or explicitly disabled,
