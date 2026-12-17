@@ -28,7 +28,8 @@
 #ifndef _spiral_iterator_h_
 #define _spiral_iterator_h_
 
-#include <cstddef>
+#include <cstddef> // for size_t
+#include <cstdio> // for ssize_t (POSIX)
 #include <utility>
 
 // Generic Spiral Iterator - works with any callback function
