@@ -17,6 +17,7 @@
 #include <glm/gtc/type_ptr.hpp>
 
 #include "Screen/OpenGL/Shaders.hpp"
+#include "Screen/OpenGL/Program.hpp"
 
 /**
  * @file Uniform.h
