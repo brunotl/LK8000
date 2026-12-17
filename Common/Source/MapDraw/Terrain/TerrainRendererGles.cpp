@@ -33,6 +33,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <limits>
 #include <cstdint>
 
 namespace {
@@ -326,26 +327,11 @@ void TerrainRendererGLES::RenderTile(DemTile& tile, const TileQuad& quad, const 
   u.demUvScale.Set({tile.uvScale.x, tile.uvScale.y});
   u.demUvOffset.Set({tile.uvOffset.x, tile.uvOffset.y});
 
-  // tile.bounds = {minLon, minLat, lonSpan, latSpan} (= boundsFull)
-  const double latCenter = tile.bounds.y + tile.bounds.w * 0.5;
-  const double degPerTexelLon = tile.bounds.z / static_cast<double>(tile.width);
-  const double degPerTexelLat =
-      tile.bounds.w / static_cast<double>(tile.height);
-
-  // deg -> meters at tile center latitude (convergence of meridians matters)
-  const double rad = latCenter * PI / 180.0;
-  const double metersPerDegLat =
-      111132.92 - 559.82 * std::cos(2.0 * rad) + 1.175 * std::cos(4.0 * rad);
-  const double metersPerDegLon =
-      111412.84 * std::cos(rad) - 93.5 * std::cos(3.0 * rad);
-
   const float texelsPerPixel =
-      std::clamp(static_cast<float>(std::max(
-                     metersPerPixel.x / (degPerTexelLon * metersPerDegLon),
-                     metersPerPixel.y / (degPerTexelLat * metersPerDegLat))),
+      std::clamp(std::max(metersPerPixel.x / tile.metersPerTexel.x,
+                          metersPerPixel.y / tile.metersPerTexel.y),
                  1.0f / 64.0f, 64.0f);
   u.texelsPerPixel.Set(texelsPerPixel);
-
 
   const float R =
       std::clamp(std::max(2.0f, texelsPerPixel), 1.0f, TILE_OVERLAP - 1.0f);
@@ -628,8 +614,11 @@ TerrainRendererGLES::CreateTile(unsigned lod, int tileRow, int tileCol) {
   const double degPerTexelLon = tile->bounds.z / texW;
   const double degPerTexelLat = tile->bounds.w / texH;
 
-  tile->metersPerTexel = glm::vec2(degPerTexelLon * metersPerDegLon,
-                                   degPerTexelLat * METERS_PER_DEG_LAT);
+  constexpr auto eps = std::numeric_limits<float>::epsilon();
+  tile->metersPerTexel = {
+      std::max(static_cast<float>(degPerTexelLon * metersPerDegLon), eps),
+      std::max(static_cast<float>(degPerTexelLat * METERS_PER_DEG_LAT), eps)
+  };
 
   const size_t demStride = demCols;
 
