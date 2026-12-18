@@ -88,6 +88,27 @@ class TerrainRendererGLES : public TerrainRenderer {
 
   void RenderTile(DemTile& tile, const TileQuad& quad, const FloatPoint& metersPerPixel);
 
+  void RenderOutsideTileRange(const PixelRect& screenRect,
+                              const VisibleRegion& visible,
+                              const ScreenProjection& proj,
+                              const TERRAIN_INFO& info);
+
+  void RenderMissingTile(unsigned lod, int tileRow, int tileCol,
+                         const PixelRect& screenRect,
+                         const ScreenProjection& proj,
+                         const TERRAIN_INFO& info);
+
+  struct TileCoreRegion {
+    int colCore0 = 0;
+    int rowCore0 = 0;
+    int coreW = 0;
+    int coreH = 0;
+    glm::vec4 coreBounds{0, 0, 0, 0};  // minLon, minLat, lonSpan, latSpan
+  };
+  static bool ComputeTileCoreRegion(const TERRAIN_INFO& info, unsigned lod,
+                                    int tileRow, int tileCol,
+                                    TileCoreRegion& out);
+
   // OpenGL resources
   OpenGL::program_unique_ptr m_program;
   std::unique_ptr<GLArrayBuffer> m_vbo;
