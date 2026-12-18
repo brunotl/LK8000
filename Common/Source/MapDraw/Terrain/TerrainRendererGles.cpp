@@ -25,6 +25,7 @@
 #include "Screen/OpenGL/Buffer.hpp"
 #include "Screen/OpenGL/Globals.hpp"
 #include "Screen/OpenGL/Uniform.h"
+#include "Screen/OpenGL/VertexPointer.hpp"
 
 #include "shaders/terrain.fragment.hpp"
 #include "shaders/terrain.vertex.hpp"
@@ -57,6 +58,99 @@ AABB ComputeAABB(const std::array<FloatPoint, 4>& points) {
               std::min({points[0].y, points[1].y, points[2].y, points[3].y}),
               std::max({points[0].y, points[1].y, points[2].y, points[3].y})};
   return result;
+}
+
+void RenderSolidConvexPolygon(
+    const std::span<const FloatPoint>& vertices) {
+  if (vertices.size() < 3) {
+    return;
+  }
+
+  OpenGL::solid_shader->Use();
+  glUniformMatrix4fv(OpenGL::solid_modelview, 1, GL_FALSE,
+                     glm::value_ptr(glm::mat4(1)));
+  MapWindow::hInvBackgroundBrush[BgMapColor]->Bind();
+
+  GLArrayBuffer::Unbind();
+  glDisableVertexAttribArray(OpenGL::Attribute::TEXCOORD);
+
+  const ScopeVertexPointer vp(vertices.data());
+  glDrawArrays(GL_TRIANGLE_FAN, 0, vertices.size());
+}
+
+void RenderSolidRect(float l, float t, float r, float b) {
+  RenderSolidConvexPolygon(std::to_array<FloatPoint>({{l, t}, {l, b}, {r, t}, {r, b}}));
+}
+
+using Polygon = std::vector<FloatPoint>;
+using PolygonView = std::span<const FloatPoint>;
+
+template <typename DistFn>
+Polygon clipHalfPlane(const Polygon& poly, DistFn d) {
+  Polygon out;
+  const size_t n = poly.size();
+  if (n == 0) {
+    return out;
+  }
+  out.reserve(n + 2);
+
+  for (size_t i = 0; i < n; ++i) {
+    const FloatPoint& cur = poly[i];
+    const FloatPoint& nxt = poly[(i + 1) % n];
+    const float dc = d(cur);
+    const float dn = d(nxt);
+    const bool curIn = dc >= 0.f;
+    const bool nxtIn = dn >= 0.f;
+
+    if (curIn) {
+      out.push_back(cur);
+    }
+    if (curIn != nxtIn) {
+      const float t = dc / (dc - dn);
+      out.push_back(cur + (nxt - cur) * t);
+    }
+  }
+  return out;
+}
+
+float signedArea(PolygonView p) {  // x2
+  float a = 0.f;
+  for (size_t i = 0; i < p.size(); ++i) {
+    const auto& u = p[i];
+    const auto& v = p[(i + 1) % p.size()];
+    a += CrossProduct(u, v);
+  }
+  return a;
+}
+
+void RenderSolidSubtractConvex(PolygonView screen, PolygonView grid) {
+  constexpr float kMinArea2 = 1e-3f;  // aire x2 minimale (px²)
+
+  // Grid orientation (independent of Y-up / Y-down screen convention).
+  const float orient = signedArea(grid) >= 0.f ? 1.f : -1.f;
+
+  Polygon remaining(screen.begin(), screen.end());
+  const size_t n = grid.size();
+
+  for (size_t i = 0; i < n && !remaining.empty(); ++i) {
+    const FloatPoint a = grid[i];
+    const FloatPoint b = grid[(i + 1) % n];
+
+    // > 0 means the point is on the interior side of the current edge.
+    auto inside = [&](const FloatPoint& p) {
+      return orient * CrossProduct(b - a, p - a);
+    };
+    auto outside = [&](const FloatPoint& p) {
+      return -inside(p);
+    };
+
+    Polygon piece = clipHalfPlane(remaining, outside);
+    if (piece.size() >= 3 && std::fabs(signedArea(piece)) > kMinArea2) {
+      RenderSolidConvexPolygon(piece);
+    }
+
+    remaining = clipHalfPlane(remaining, inside);
+  }
 }
 
 // iso-lines settings
@@ -291,16 +385,143 @@ bool TerrainRendererGLES::ComputeTileQuad(const DemTile& tile,
   const double lon1 = lon0 + tile.core_bounds.z;
   const double lat1 = lat0 + tile.core_bounds.w;
 
+  const GeoToScreen<FloatPoint> ToScreen(proj);
+
   // Project to screen coordinates
-  outQuad.vertices[0] = proj.ToScreen<FloatPoint>({lat1, lon0});  // TL
-  outQuad.vertices[1] = proj.ToScreen<FloatPoint>({lat0, lon0});  // BL
-  outQuad.vertices[2] = proj.ToScreen<FloatPoint>({lat1, lon1});  // TR
-  outQuad.vertices[3] = proj.ToScreen<FloatPoint>({lat0, lon1});  // BR
+  outQuad.vertices = {
+      ToScreen({lat1, lon0}),  // TL
+      ToScreen({lat0, lon0}),  // BL
+      ToScreen({lat1, lon1}),  // TR
+      ToScreen({lat0, lon1})   // BR
+  };
   outQuad.coreBounds = tile.core_bounds;
 
   // Cull using AABB
   const AABB aabb = ComputeAABB(outQuad.vertices);
   return aabb.Intersects(screenRect);
+}
+
+void TerrainRendererGLES::RenderOutsideTileRange(const PixelRect& screenRect,
+                                                 const VisibleRegion& visible,
+                                                 const ScreenProjection& proj,
+                                                 const TERRAIN_INFO& info) {
+  const int columns = static_cast<int>(info.Columns);
+  const int rows = static_cast<int>(info.Rows);
+  if (columns <= 0 || rows <= 0) {
+    return;
+  }
+
+  const int zoomStep = std::max<int>(1, visible.lodZoom);
+  const int effectiveTileSize = TILE_SIZE * zoomStep;
+
+  const int col0 = visible.col0;
+  const int col1 = std::min(columns - 1, visible.col1);
+  const int row0 = visible.row0;
+  const int row1 = std::min(rows - 1, visible.row1);
+
+  const int gridCol0 = col0 / effectiveTileSize;
+  const int gridCol1 = col1 / effectiveTileSize;
+  const int gridRow0 = row0 / effectiveTileSize;
+  const int gridRow1 = row1 / effectiveTileSize;
+
+  const auto lonAt = [&](int col) {
+    const double lonScale = (info.Right - info.Left) / columns;
+    return info.Left + col * lonScale;
+  };
+  const auto latAt = [&](int row) {
+    const double latScale = (info.Top - info.Bottom) / rows;
+    return info.Top - row * latScale;
+  };
+
+  const double lon0 = lonAt(gridCol0 * effectiveTileSize);
+  const double lon1 = lonAt(std::min((gridCol1 + 1) * effectiveTileSize, columns));
+  const double lat1 = latAt(gridRow0 * effectiveTileSize);
+  const double lat0 = latAt(std::min((gridRow1 + 1) * effectiveTileSize, rows));
+
+  const GeoToScreen<FloatPoint> ToScreen(proj);
+
+  const auto grid = std::to_array<FloatPoint>({
+      ToScreen({lat1, lon0}),  // TL
+      ToScreen({lat1, lon1}),  // TR
+      ToScreen({lat0, lon1}),  // BR
+      ToScreen({lat0, lon0}),  // BL
+  });
+
+  const auto screen = std::to_array<FloatPoint>({
+      {screenRect.left, screenRect.top},
+      {screenRect.right, screenRect.top},
+      {screenRect.right, screenRect.bottom},
+      {screenRect.left, screenRect.bottom},
+  });
+
+  RenderSolidSubtractConvex(screen, grid);
+}
+
+bool TerrainRendererGLES::ComputeTileCoreRegion(const TERRAIN_INFO& info,
+                                                unsigned lod, int tileRow,
+                                                int tileCol,
+                                                TileCoreRegion& out) {
+  const int columns = static_cast<int>(info.Columns);
+  const int rows = static_cast<int>(info.Rows);
+  if (columns <= 0 || rows <= 0) {
+    return false;
+  }
+
+  const int zoomStep = std::max<int>(1, lod);
+  const int effectiveTileSize = TILE_SIZE * zoomStep;
+  out.colCore0 = tileCol * effectiveTileSize;
+  out.rowCore0 = tileRow * effectiveTileSize;
+  out.coreW = std::min(columns - out.colCore0, effectiveTileSize);
+  out.coreH = std::min(rows - out.rowCore0, effectiveTileSize);
+  if (out.coreW <= 0 || out.coreH <= 0) {
+    return false;
+  }
+
+  const double lonScale = (info.Right - info.Left) / columns;
+  const double latScale = (info.Top - info.Bottom) / rows;
+  const auto lonAt = [&](int col) {
+    return info.Left + col * lonScale;
+  };
+  const auto latAt = [&](int row) {
+    return info.Top - row * latScale;
+  };
+
+  const double coreLon0 = lonAt(out.colCore0);
+  const double coreLon1 = lonAt(out.colCore0 + out.coreW);
+  const double coreLat1 = latAt(out.rowCore0);
+  const double coreLat0 = latAt(out.rowCore0 + out.coreH);
+
+  out.coreBounds = {
+    coreLon0,
+    coreLat0,
+    coreLon1 - coreLon0,
+    coreLat1 - coreLat0
+  };
+  return true;
+}
+
+void TerrainRendererGLES::RenderMissingTile(
+    unsigned lod, int tileRow, int tileCol, const PixelRect& screenRect,
+    const ScreenProjection& proj, const TERRAIN_INFO& info) {
+  TileCoreRegion core;
+  if (!ComputeTileCoreRegion(info, lod, tileRow, tileCol, core)) {
+    return;
+  }
+  const double lon0 = core.coreBounds.x;
+  const double lat0 = core.coreBounds.y;
+  const double lon1 = lon0 + core.coreBounds.z;
+  const double lat1 = lat0 + core.coreBounds.w;
+
+  const GeoToScreen<FloatPoint> ToScreen(proj);
+  std::array<FloatPoint, 4> vertices = {
+      ToScreen({lat1, lon0}),  // TL
+      ToScreen({lat1, lon1}),  // TR
+      ToScreen({lat0, lon1}),  // BR
+      ToScreen({lat0, lon0}),  // BL
+  };
+  if (ComputeAABB(vertices).Intersects(screenRect)) {
+    RenderSolidConvexPolygon(vertices);
+  }
 }
 
 void TerrainRendererGLES::RenderTile(DemTile& tile, const TileQuad& quad, const FloatPoint& metersPerPixel) {
@@ -371,16 +592,13 @@ void TerrainRendererGLES::RenderTile(DemTile& tile, const TileQuad& quad, const 
   glDisableVertexAttribArray(OpenGL::Attribute::POSITION);
 }
 
-void TerrainRendererGLES::Draw(LKSurface& Surface, const PixelRect& screenRect,
+void TerrainRendererGLES::Draw(LKSurface&, const PixelRect& screenRect,
                                const ScreenProjection& proj, double sunazimuth, double sunelevation) {
   // Signal a new frame to the tile loader for priority handling.
   m_tileLoader->next_frame();
 
-  // Clear background
-  // TODO: this could be optimized by only clearing the regions that need it
-  Surface.FillRect(&screenRect, MapWindow::hInvBackgroundBrush[BgMapColor]);
-
   if (!m_program) {
+    RenderSolidRect(screenRect.left, screenRect.top, screenRect.right, screenRect.bottom);
     return;
   }
 
@@ -388,6 +606,7 @@ void TerrainRendererGLES::Draw(LKSurface& Surface, const PixelRect& screenRect,
 
   const int16_t* demData = displayMap ? displayMap->GetTerrainMem() : nullptr;
   if (!demData) {
+    RenderSolidRect(screenRect.left, screenRect.top, screenRect.right, screenRect.bottom);
     return;
   }
 
@@ -474,11 +693,14 @@ void TerrainRendererGLES::Draw(LKSurface& Surface, const PixelRect& screenRect,
   u.invGlobalHeightRange.Set(
       std::abs(heightRange) > 1.0e-6f ? 1.0f / heightRange : 0.0f);
 
-  const unsigned effectiveTilePx = TILE_SIZE * visible.lodZoom;
-  const int tileCol0 = visible.col0 / effectiveTilePx;
-  const int tileCol1 = visible.col1 / effectiveTilePx;
-  const int tileRow0 = visible.row0 / effectiveTilePx;
-  const int tileRow1 = visible.row1 / effectiveTilePx;
+  const unsigned effectiveTileSize = TILE_SIZE * visible.lodZoom;
+  const int tileCol0 = visible.col0 / effectiveTileSize;
+  const int tileCol1 = visible.col1 / effectiveTileSize;
+  const int tileRow0 = visible.row0 / effectiveTileSize;
+  const int tileRow1 = visible.row1 / effectiveTileSize;
+
+  RenderOutsideTileRange(screenRect, visible, proj, info);
+  m_program->Use();
 
   size_t visible_count = 0;
   spiral_iterate((tileCol1 - tileCol0) + 1, (tileRow1 - tileRow0) + 1,
@@ -495,11 +717,14 @@ void TerrainRendererGLES::Draw(LKSurface& Surface, const PixelRect& screenRect,
             // Compute screen quad and cull
             TileQuad quad;
             if (ComputeTileQuad(*tile, proj, screenRect, quad)) {
+              m_program->Use();
               RenderTile(*tile, quad, metersPerPixel);
               visible_count++;
             }
           }
           else {
+            RenderMissingTile(visible.lodZoom, tr, tc, screenRect, proj, info);
+            m_program->Use();
             visible_count++;
           }
         }
@@ -536,16 +761,16 @@ TerrainRendererGLES::CreateTile(unsigned lod, int tileRow, int tileCol) {
   }
 
   const int zoomStep = std::max<int>(1, lod);
-  const int effectiveTilePx = TILE_SIZE * zoomStep;
-
   const int overlap = TILE_OVERLAP * zoomStep;
 
-  // Calculate core tile region (without overlap)
-  const int colCore0 = tileCol * effectiveTilePx;
-  const int rowCore0 = tileRow * effectiveTilePx;
-
-  const auto coreW = std::min(demCols - colCore0, effectiveTilePx);
-  const auto coreH = std::min(demRows - rowCore0, effectiveTilePx);
+  TileCoreRegion core;
+  if (!ComputeTileCoreRegion(info, lod, tileRow, tileCol, core)) {
+    return nullptr;
+  }
+  const int colCore0 = core.colCore0;
+  const int rowCore0 = core.rowCore0;
+  const int coreW = core.coreW;
+  const int coreH = core.coreH;
 
 
   // Add overlap padding for seamless sampling
@@ -597,15 +822,12 @@ TerrainRendererGLES::CreateTile(unsigned lod, int tileRow, int tileCol) {
   const double fullLat1 = latAt(row0);
   const double fullLat0 = latAt(row0 + h);
 
-  const double coreLon0 = lonAt(colCore0);
-  const double coreLon1 = lonAt(colCore0 + coreW);
-  const double coreLat1 = latAt(rowCore0);
-  const double coreLat0 = latAt(rowCore0 + coreH);
+  const double coreLat0 = core.coreBounds.y;
+  const double coreLat1 = coreLat0 + core.coreBounds.w;
 
   tile->bounds =
       glm::vec4(fullLon0, fullLat0, fullLon1 - fullLon0, fullLat1 - fullLat0);
-  tile->core_bounds =
-      glm::vec4(coreLon0, coreLat0, coreLon1 - coreLon0, coreLat1 - coreLat0);
+  tile->core_bounds = core.coreBounds;
 
   // Calculate meters per texel for normal computation
   const double latCenter = coreLat0 + 0.5 * (coreLat1 - coreLat0);
