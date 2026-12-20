@@ -94,7 +94,9 @@ bool DrawTerrain(LKSurface& Surface, const RECT& rc,
         if (!trenderer) {
             trenderer = std::make_unique<ActiveTerrainRenderer>();
         }
-    } catch(std::exception& e) {
+    }
+    catch (std::exception& e) {
+        StartupStore(_T("Failed to create terrain renderer: %s"), e.what());
         trenderer = nullptr;
         return false;
     }
