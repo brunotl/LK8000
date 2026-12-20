@@ -79,7 +79,8 @@ void RenderSolidConvexPolygon(
 }
 
 void RenderSolidRect(float l, float t, float r, float b) {
-  RenderSolidConvexPolygon(std::to_array<FloatPoint>({{l, t}, {l, b}, {r, t}, {r, b}}));
+  RenderSolidConvexPolygon(
+      std::to_array<FloatPoint>({{l, t}, {l, b}, {r, b}, {r, t}}));
 }
 
 using Polygon = std::vector<FloatPoint>;
