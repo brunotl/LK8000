@@ -613,9 +613,12 @@ void TerrainRendererGLES::Draw(LKSurface&, const PixelRect& screenRect,
 
   // Invalidate cache if map changed
   if (m_cachedMap.lock() != displayMap) {
-    m_cachedMap = displayMap;
+    WithLock(m_cacheMutex, [&] {
+      m_cachedMap = displayMap;
+      ++m_tileMapGeneration;
+      m_tileCache.Clear();
+    });
     m_tileLoader->Clear();
-    m_tileCache.Clear();
   }
 
   const TERRAIN_INFO& info = displayMap->GetTerrainInfo();
@@ -931,10 +934,15 @@ TerrainRendererGLES::CreateTile(unsigned lod, int tileRow, int tileCol) {
 
 void TerrainRendererGLES::CacheTile(const TileKey& key) {
   try {
+    const uint64_t generation = m_tileMapGeneration.load();
+
     auto tile =
         CreateTile(std::get<0>(key), std::get<1>(key), std::get<2>(key));
     if (tile) {
       const std::lock_guard Lock(m_cacheMutex);
+      if (generation != m_tileMapGeneration.load()) {
+        return;
+      }
       m_tileCache.Put(key, std::move(tile));
       MapWindow::RefreshMap();
     }

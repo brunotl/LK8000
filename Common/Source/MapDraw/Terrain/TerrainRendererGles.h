@@ -15,6 +15,7 @@
 #include "Util/Cache.hpp"
 #include <tuple>
 #include <array>
+#include <atomic>
 #include "AsyncLoader.h"
 #include "DemTile.h"
 
@@ -166,6 +167,7 @@ class TerrainRendererGLES : public TerrainRenderer {
 
   // Cache invalidation tracking
   std::weak_ptr<RasterMap> m_cachedMap;
+  std::atomic<uint64_t> m_tileMapGeneration{0};
 
   // Tile configuration
   static constexpr unsigned TILE_SIZE = 254;  // Base tile size (base + 2*overlap = 256, power of 2)
