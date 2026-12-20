@@ -13,6 +13,13 @@
 #include <glm/glm.hpp>
 
 #include "Screen/OpenGL/Texture.hpp"
+#include "Event/Globals.hpp"
+#include "Event/Queue.hpp"
+
+// Helper function to delete OpenGL texture using event
+static inline void DeleteTexture(void* texture) {
+  delete static_cast<GLTexture*>(texture);
+}
 
 // Tile management
 // created in loader thread, used in main thread, no need threading sync
@@ -51,6 +58,16 @@ struct DemTile {
       texture_data = nullptr;
     }
     return texture.get();
+  }
+
+  ~DemTile() {
+    if (texture) {
+
+      GLTexture* tmp = texture.release();
+
+      // Ensure texture is deleted in main thread
+      event_queue->Push(DeleteTexture, tmp);
+    }
   }
 
 private:
