@@ -46,12 +46,21 @@ class AsyncLoader {
     unsigned hw = std::thread::hardware_concurrency();
     unsigned num_threads = (hw > 2) ? (hw - 2) : 1;
     for (unsigned i = 0; i < num_threads; ++i) {
-      _workers.emplace_back(&AsyncLoader::workerThread, this);
+      try {
+        _workers.emplace_back(&AsyncLoader::workerThread, this);
+      }
+      catch (...) {
+      }
+    }
+    if (_workers.empty()) {
+      throw std::runtime_error("Failed to create any worker threads");
     }
   }
 
   ~AsyncLoader() {
-    _running = false;
+    WithLock(_mutex, [&]() {
+      _running = false;
+    });
     _loading_cv.notify_all();
     _cv.notify_all();
     for (auto& worker : _workers) {
