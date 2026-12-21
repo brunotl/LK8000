@@ -621,6 +621,8 @@ void TerrainRendererGLES::Draw(LKSurface&, const PixelRect& screenRect,
     m_tileLoader->Clear();
   }
 
+  CalculateAutoContrast(MapWindow::zoom.RealScale());
+
   const TERRAIN_INFO& info = displayMap->GetTerrainInfo();
   // Calculate visible region and LOD
   VisibleRegion visible = CalculateVisibleRegion(screenRect, proj, info);
@@ -644,7 +646,6 @@ void TerrainRendererGLES::Draw(LKSurface&, const PixelRect& screenRect,
   u.invContourInterval.Set(1.0f / contourInterval);
 
   // Pass contrast to shader (whiteness handled in Color Ramp)
-  CalculateAutoContrast(MapWindow::zoom.RealScale());
   u.autoContrast.Set(static_cast<float>(GetContrast()) / 128.0f);
 
   // Shading settings
