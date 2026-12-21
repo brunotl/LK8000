@@ -34,6 +34,8 @@ Copyright_License {
 
 #include <assert.h>
 #include <stdlib.h>
+#include <span>
+#include <ranges>
 
 /**
  * This class represents an OpenGL buffer object.
@@ -86,6 +88,13 @@ public:
     Bind();
     Data(size, data);
     Unbind();
+  }
+
+  template <std::ranges::contiguous_range R>
+    requires (std::ranges::sized_range<R>)
+  void Load(const R& range) {
+    const std::span data(range);
+    Load(data.size_bytes(), data.data());
   }
 
   static void *MapWrite() {
