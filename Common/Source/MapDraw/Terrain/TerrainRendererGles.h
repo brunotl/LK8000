@@ -131,6 +131,7 @@ class TerrainRendererGLES : public TerrainRenderer {
     Uniform<bool> doShading{program, "u_doShading"};
     Uniform<float> tileHeightMin{program, "u_tileHeightMin"};
     Uniform<float> tileHeightSpan{program, "u_tileHeightSpan"};
+    Uniform<float> globalHeightMin{program, "u_globalHeightMin"};
     Uniform<float> invGlobalHeightRange{program, "u_invGlobalHeightRange"};
     Uniform<bool> showIsolines{program, "u_showIsolines"};
     Uniform<float> contourInterval{program, "u_contourInterval"};

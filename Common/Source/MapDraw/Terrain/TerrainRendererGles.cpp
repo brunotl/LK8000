@@ -694,6 +694,7 @@ void TerrainRendererGLES::Draw(LKSurface&, const PixelRect& screenRect,
 
   // Set the reciprocal global height range used by the shader.
   const GLfloat heightRange = max_height - min_height;
+  u.globalHeightMin.Set(min_height);
   u.invGlobalHeightRange.Set(
       std::abs(heightRange) > 1.0e-6f ? 1.0f / heightRange : 0.0f);
 
