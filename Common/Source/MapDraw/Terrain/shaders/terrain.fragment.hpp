@@ -32,6 +32,7 @@ uniform vec3  u_sunVector;
 uniform bool  u_doShading;
 uniform float u_tileHeightMin;          // u_tileHeightRange.x
 uniform float u_tileHeightSpan;
+uniform float u_globalHeightMin;
 uniform float u_invGlobalHeightRange;
 
 uniform bool  u_showIsolines;           // false when contourFade == 0 or interval <= 0
@@ -84,7 +85,7 @@ void main() {
         if (s.b < 0.999) discard;
         h = decodeMeters(s);
     }
-    float hNorm = clamp(h * u_invGlobalHeightRange, 0.0, 1.0);
+    float hNorm = clamp((h - u_globalHeightMin) * u_invGlobalHeightRange, 0.0, 1.0);
 
     vec2 d = vec2(0.0);
     if (u_doShading || u_showIsolines) {
