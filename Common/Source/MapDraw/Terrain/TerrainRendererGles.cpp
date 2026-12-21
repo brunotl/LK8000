@@ -71,9 +71,6 @@ void RenderSolidConvexPolygon(
                      glm::value_ptr(glm::mat4(1)));
   MapWindow::hInvBackgroundBrush[BgMapColor]->Bind();
 
-  GLArrayBuffer::Unbind();
-  glDisableVertexAttribArray(OpenGL::Attribute::TEXCOORD);
-
   const ScopeVertexPointer vp(vertices.data());
   glDrawArrays(GL_TRIANGLE_FAN, 0, vertices.size());
 }
@@ -212,6 +209,24 @@ class rows_span final {
   T* m_data;
   size_t m_width;
 };
+
+template <typename T>
+class ScopeBind final {
+ public:
+  ScopeBind(T& object) : m_object(object) {
+    m_object.Bind();
+  }
+
+  ~ScopeBind() {
+    m_object.Unbind();
+  }
+
+ private:
+  T& m_object;
+};
+
+template <typename T>
+ScopeBind(T&) -> ScopeBind<T>;
 
 }  // namespace
 
@@ -514,12 +529,12 @@ void TerrainRendererGLES::RenderMissingTile(
   const double lat1 = lat0 + core.coreBounds.w;
 
   const GeoToScreen<FloatPoint> ToScreen(proj);
-  std::array<FloatPoint, 4> vertices = {
+  const auto vertices = std::to_array<FloatPoint>({
       ToScreen({lat1, lon0}),  // TL
       ToScreen({lat1, lon1}),  // TR
       ToScreen({lat0, lon1}),  // BR
       ToScreen({lat0, lon0}),  // BL
-  };
+  });
   if (ComputeAABB(vertices).Intersects(screenRect)) {
     RenderSolidConvexPolygon(vertices);
   }
@@ -532,7 +547,8 @@ void TerrainRendererGLES::RenderTile(DemTile& tile, const TileQuad& quad, const 
   if (!texture) {
     return;
   }
-  texture->Bind();
+  ScopeBind texture_bind(*texture);
+
   Uniforms &u = *m_uniforms;
 
   u.demSampler.Set(TextureUnit{0});
@@ -565,32 +581,32 @@ void TerrainRendererGLES::RenderTile(DemTile& tile, const TileQuad& quad, const 
   u.invShadeRadius.Set(0.5f / R);
 
   // Build vertex data: position (x,y) + UV (u,v)
-  const GLfloat vertices[] = {
+  const auto vertices = std::to_array<GLfloat>({
       quad.vertices[0].x, quad.vertices[0].y, 0.0f, 0.0f,  // TL
       quad.vertices[1].x, quad.vertices[1].y, 0.0f, 1.0f,  // BL
       quad.vertices[2].x, quad.vertices[2].y, 1.0f, 0.0f,  // TR
       quad.vertices[3].x, quad.vertices[3].y, 1.0f, 1.0f,  // BR
-  };
+  });
 
   if (!m_vbo) {
     m_vbo = std::make_unique<GLArrayBuffer>();
   }
-  m_vbo->Load(sizeof(vertices), vertices);
-  m_vbo->Bind();
+  m_vbo->Load(vertices);
+  ScopeBind vbo_bind(*m_vbo);
 
-  constexpr int stride = 4 * sizeof(GLfloat);
-  glVertexAttribPointer(OpenGL::Attribute::POSITION, 2, GL_FLOAT, GL_FALSE,
-                        stride, nullptr);
-  glEnableVertexAttribArray(OpenGL::Attribute::POSITION);
+  constexpr GLsizei stride = 4 * sizeof(GLfloat);
+  constexpr GLsizei texCoordOffset = 2 * sizeof(GLfloat);
 
-  glVertexAttribPointer(OpenGL::Attribute::TEXCOORD, 2, GL_FLOAT, GL_FALSE,
-                        stride, reinterpret_cast<void*>(2 * sizeof(GLfloat)));
-  glEnableVertexAttribArray(OpenGL::Attribute::TEXCOORD);
+  ScopeVertexPointer scopeVertexPointer;
+   // position attribute (x, y)
+  scopeVertexPointer.Update(GL_FLOAT, stride, nullptr);
+
+  ScopeVertexPointer<OpenGL::Attribute::TEXCOORD> scopeVertexTexPointer;
+  // texture coordinate attribute (u, v)
+  scopeVertexTexPointer.Update(GL_FLOAT, stride,
+                               reinterpret_cast<void*>(texCoordOffset));
 
   glDrawArrays(GL_TRIANGLE_STRIP, 0, 4);
-
-  glDisableVertexAttribArray(OpenGL::Attribute::TEXCOORD);
-  glDisableVertexAttribArray(OpenGL::Attribute::POSITION);
 }
 
 void TerrainRendererGLES::Draw(LKSurface&, const PixelRect& screenRect,
