@@ -136,6 +136,10 @@ public:
     glBindTexture(GL_TEXTURE_2D, id);
   }
 
+  static void Unbind() noexcept {
+    glBindTexture(GL_TEXTURE_2D, 0);
+  }
+
   void AttachFramebuffer(GLenum attachment) noexcept {
     FBO::FramebufferTexture2D(FBO::FRAMEBUFFER, attachment,
                               GL_TEXTURE_2D, id, 0);
