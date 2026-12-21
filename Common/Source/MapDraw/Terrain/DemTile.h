@@ -78,11 +78,26 @@ private:
 using TileKey = std::tuple<unsigned, int, int>;  // {lod, row, col}
 
 struct TileKeyHash {
+  // 64-bit finalizer (the output step of SplitMix64).
+  // Structure: MurmurHash3's fmix64, by Austin Appleby.
+  // Shifts and multipliers: David Stafford's "Mix13".
+  //    http://zimbry.blogspot.com/2011/09/better-bit-mixing-improving-on.html
+  // Reference implementation (Sebastiano Vigna, public domain):
+  //    https://prng.di.unimi.it/splitmix64.c
+  // Bijective on 64-bit values. Not cryptographic.
+  static constexpr std::uint64_t mix(std::uint64_t x) noexcept {
+    x = (x ^ (x >> 30)) * 0xbf58476d1ce4e5b9ULL;
+    x = (x ^ (x >> 27)) * 0x94d049bb133111ebULL;
+    return x ^ (x >> 31);
+  }
+
   std::size_t operator()(const TileKey& k) const noexcept {
-    const auto h1 = std::hash<unsigned>{}(std::get<0>(k));
-    const auto h2 = std::hash<int>{}(std::get<1>(k));
-    const auto h3 = std::hash<int>{}(std::get<2>(k));
-    return h1 ^ (h2 << 1) ^ (h3 << 2);
+    const auto [lod, row, col] = k;
+    // Pack row (high 32 bits) and col (low 32 bits); assumes int <= 32 bits.
+    const auto rc = (std::uint64_t{static_cast<std::uint32_t>(row)} << 32) |
+                    static_cast<std::uint32_t>(col);
+    // Mix before adding lod so that neighbouring tiles and LODs don't cancel.
+    return static_cast<std::size_t>(mix(mix(rc) + lod));
   }
 };
 
