@@ -31,14 +31,15 @@ Copyright_License {
 #include "Shaders.hpp"
 #endif
 
+template<GLuint index = OpenGL::Attribute::POSITION>
 struct ScopeVertexPointer {
 #ifdef USE_GLSL
   ScopeVertexPointer() {
-    glEnableVertexAttribArray(OpenGL::Attribute::POSITION);
+    glEnableVertexAttribArray(index);
   }
 
   ~ScopeVertexPointer() {
-    glDisableVertexAttribArray(OpenGL::Attribute::POSITION);
+    glDisableVertexAttribArray(index);
   }
 #else
   ScopeVertexPointer() = default;
@@ -46,7 +47,7 @@ struct ScopeVertexPointer {
 
   ScopeVertexPointer(GLenum type, const void *p) {
 #ifdef USE_GLSL
-    glEnableVertexAttribArray(OpenGL::Attribute::POSITION);
+    glEnableVertexAttribArray(index);
 #endif
     Update(type, p);
   }
@@ -54,14 +55,14 @@ struct ScopeVertexPointer {
   template<typename T>
   ScopeVertexPointer(const T *p) {
 #ifdef USE_GLSL
-    glEnableVertexAttribArray(OpenGL::Attribute::POSITION);
+    glEnableVertexAttribArray(index);
 #endif
     Update(p);
   }
 
   void Update(GLenum type, GLsizei stride, const void *p) {
 #ifdef USE_GLSL
-    glVertexAttribPointer(OpenGL::Attribute::POSITION, 2, type,
+    glVertexAttribPointer(index, 2, type,
                           GL_FALSE, stride, p);
 #else
     glVertexPointer(2, type, stride, p);
@@ -84,5 +85,10 @@ struct ScopeVertexPointer {
     Update(GL_FLOAT, p);
   }
 };
+
+ScopeVertexPointer(GLenum, const void *) -> ScopeVertexPointer<>;
+
+template<typename T>
+ScopeVertexPointer(const T *) -> ScopeVertexPointer<>;
 
 #endif
