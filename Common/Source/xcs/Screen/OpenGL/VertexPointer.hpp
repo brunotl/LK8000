@@ -45,19 +45,9 @@ struct ScopeVertexPointer {
   ScopeVertexPointer() = default;
 #endif
 
-  ScopeVertexPointer(GLenum type, const void *p) {
-#ifdef USE_GLSL
-    glEnableVertexAttribArray(index);
-#endif
-    Update(type, p);
-  }
-
-  template<typename T>
-  ScopeVertexPointer(const T *p) {
-#ifdef USE_GLSL
-    glEnableVertexAttribArray(index);
-#endif
-    Update(p);
+  template <typename... Args>
+  ScopeVertexPointer(Args&&... args) : ScopeVertexPointer() {
+    Update(std::forward<Args>(args)...);
   }
 
   void Update(GLenum type, GLsizei stride, const void *p) {
@@ -86,9 +76,7 @@ struct ScopeVertexPointer {
   }
 };
 
-ScopeVertexPointer(GLenum, const void *) -> ScopeVertexPointer<>;
-
-template<typename T>
-ScopeVertexPointer(const T *) -> ScopeVertexPointer<>;
+template <typename... Args>
+ScopeVertexPointer(Args&&... args) -> ScopeVertexPointer<>;
 
 #endif

@@ -590,14 +590,12 @@ void TerrainRendererGLES::RenderTile(DemTile& tile, const TileQuad& quad, const 
   constexpr GLsizei stride = 4 * sizeof(GLfloat);
   constexpr GLsizei texCoordOffset = 2 * sizeof(GLfloat);
 
-  ScopeVertexPointer scopeVertexPointer;
-   // position attribute (x, y)
-  scopeVertexPointer.Update(GL_FLOAT, stride, nullptr);
+  // position attribute (x, y)
+  ScopeVertexPointer scopeVertexPointer(GL_FLOAT, stride, nullptr);
 
-  ScopeVertexPointer<OpenGL::Attribute::TEXCOORD> scopeVertexTexPointer;
   // texture coordinate attribute (u, v)
-  scopeVertexTexPointer.Update(GL_FLOAT, stride,
-                               reinterpret_cast<void*>(texCoordOffset));
+  ScopeVertexPointer<OpenGL::Attribute::TEXCOORD> scopeVertexTexPointer(
+      GL_FLOAT, stride, reinterpret_cast<void*>(texCoordOffset));
 
   glDrawArrays(GL_TRIANGLE_STRIP, 0, 4);
 }
