@@ -23,26 +23,37 @@
 template <typename KeyT, typename HashKeyT = std::hash<KeyT>>
 class AsyncLoader {
  private:
-  using priority_key_t = std::pair<uint32_t, uint32_t>;  // { frame, priority }
-
+  // { frame, priority }
+  using priority_key_t = std::pair<uint32_t, uint32_t>;
   // Using multimap as a priority queue
-  std::multimap<priority_key_t, KeyT> _queue;
-  std::unordered_set<KeyT, HashKeyT> _in_progress;
-  const size_t _capacity;
-  uint32_t _frame_counter = 0;
+  using queue_t = std::multimap<priority_key_t, KeyT>;
+  using queue_item_t = typename queue_t::value_type;
+  // Set of keys currently being processed
+  using progress_set_t = std::unordered_set<KeyT, HashKeyT>;
+
+  queue_t _queue; // Priority queue of tasks to be processed
+  progress_set_t _in_progress; // Set of keys currently being processed
+  const size_t _capacity; // Maximum number of tasks in the queue
+  uint32_t _frame_counter = 0; // Current frame counter
 
   std::mutex _mutex;
+  // Condition variable to notify worker threads of new tasks.
   std::condition_variable _cv;
+  // Condition variable to notify when loading is complete.
   std::condition_variable _loading_cv;
+
+  // Number of active tasks currently being processed by worker threads.
   std::atomic<int> _active_tasks = 0;
+  // Flag indicating whether the loader is running.
   std::atomic<bool> _running = true;
+  // Function to load a data asynchronously.
   std::function<void(const KeyT&)> _load;
+  // Vector of worker threads.
   std::vector<std::thread> _workers;
 
  public:
   AsyncLoader(std::function<void(const KeyT&)>&& load, size_t capacity)
-      : _capacity(capacity),
-        _load(std::move(load)) {
+      : _capacity(capacity), _load(std::move(load)) {
     unsigned hw = std::thread::hardware_concurrency();
     unsigned num_threads = (hw > 2) ? (hw - 2) : 1;
     for (unsigned i = 0; i < num_threads; ++i) {
@@ -61,8 +72,10 @@ class AsyncLoader {
     WithLock(_mutex, [&]() {
       _running = false;
     });
+    // Notify all worker threads to exit.
     _loading_cv.notify_all();
     _cv.notify_all();
+    // Join all worker threads to ensure they have exited.
     for (auto& worker : _workers) {
       worker.join();
     }
@@ -80,7 +93,10 @@ class AsyncLoader {
 
   void Clear() {
     std::unique_lock<std::mutex> lock(_mutex);
-    _loading_cv.wait(lock, [this] { return _active_tasks == 0; });
+    // Wait until all active tasks are finished before clearing the queue.
+    _loading_cv.wait(lock, [this] {
+      return _active_tasks == 0;
+    });
     if (_running) {
       _queue.clear();
       _in_progress.clear();
@@ -90,9 +106,9 @@ class AsyncLoader {
 
   void requestData(const KeyT& key, uint32_t priority) {
     WithLock(_mutex, [&]() {
-      // If the key is already being processed by a worker, do nothing.
-      // The tile is on its way.
       if (_in_progress.count(key)) {
+        // If the key is already being processed by a worker, do nothing.
+        // The tile is on its way.
         return;
       }
 
@@ -100,7 +116,7 @@ class AsyncLoader {
       remove(key);
 
       // Combine frame and tile priority.
-      const auto combined_priority = std::make_pair(_frame_counter, priority);
+      auto combined_priority = std::make_pair(_frame_counter, priority);
       if (_queue.size() >= _capacity) {
         // If the queue is full, check if the new item has higher priority
         // than the lowest priority item in the queue.
@@ -111,20 +127,18 @@ class AsyncLoader {
         // Remove the lowest priority item to make space.
         _queue.erase(last);
       }
-      _queue.insert({combined_priority, key});
+      _queue.emplace(combined_priority, key);
     });
+    // Notify one worker thread that a new task is available.
     _cv.notify_one();
   }
 
  private:
   void remove(const KeyT& key) {
-    auto it =
-        std::find_if(_queue.begin(), _queue.end(), [key](const auto& item) {
-          return item.second == key;
-        });
-    if (it != _queue.end()) {
-      _queue.erase(it);
-    }
+    // Remove all occurrences of the key from the queue.
+    std::erase_if(_queue, [&key](const auto& item) {
+      return item.second == key;
+    });
   }
 
   void workerThread() {
@@ -136,11 +150,11 @@ class AsyncLoader {
           return !_queue.empty() || !_running;
         });
 
-        if (!_running && _queue.empty()) {
-          break;
+        if (!_running) {
+          break; // Exit the worker thread
         }
         if (_queue.empty()) {
-          continue;
+          continue; // Queue is empty, wait for new tasks
         }
 
         // Atomically get and remove the highest priority task
@@ -150,7 +164,7 @@ class AsyncLoader {
 
         // Mark the key as being processed
         _in_progress.insert(key);
-        _active_tasks++;
+        _active_tasks++; // Increment the count of active tasks
       }
 
       try {
