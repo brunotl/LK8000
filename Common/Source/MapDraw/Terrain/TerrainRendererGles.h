@@ -164,8 +164,11 @@ class TerrainRendererGLES : public TerrainRenderer {
   TileCache m_tileCache;
 
   using TileAsyncLoader = AsyncLoader<TileKey, TileKeyHash>;
-  std::unique_ptr<TileAsyncLoader> m_tileLoader;
-
+  // limit the number of concurrent tile loads to the cache capacity
+  TileAsyncLoader m_tileLoader{ [this](const TileKey& key) {
+        CacheTile(key);
+      }, TILE_CACHE_CAPACITY};
+  
   // Cache invalidation tracking
   std::weak_ptr<RasterMap> m_cachedMap;
   std::atomic<uint64_t> m_tileMapGeneration{0};

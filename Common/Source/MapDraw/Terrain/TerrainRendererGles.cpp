@@ -231,13 +231,6 @@ ScopeBind(T&) -> ScopeBind<T>;
 }  // namespace
 
 TerrainRendererGLES::TerrainRendererGLES() {
-  auto loader_callback = [&](const auto& key) {
-    CacheTile(key);
-  };
-
-  m_tileLoader =
-      std::make_unique<TileAsyncLoader>(loader_callback, TILE_CACHE_CAPACITY);
-
   InitShaders();
 }
 
@@ -577,7 +570,7 @@ void TerrainRendererGLES::RenderTile(DemTile& tile, const TileQuad& quad, const 
 
   u.contourFade.Set(fade);
 
-  u.shadeStep.Set(glm::vec2{R / static_cast<float>(tile.width), R / static_cast<float>(tile.height)});       // texW/texH = DEM texture size
+  u.shadeStep.Set({R / static_cast<float>(tile.width), R / static_cast<float>(tile.height)});       // texW/texH = DEM texture size
   u.invShadeRadius.Set(0.5f / R);
 
   // Build vertex data: position (x,y) + UV (u,v)
@@ -612,7 +605,7 @@ void TerrainRendererGLES::RenderTile(DemTile& tile, const TileQuad& quad, const 
 void TerrainRendererGLES::Draw(LKSurface&, const PixelRect& screenRect,
                                const ScreenProjection& proj, double sunazimuth, double sunelevation) {
   // Signal a new frame to the tile loader for priority handling.
-  m_tileLoader->next_frame();
+  m_tileLoader.next_frame();
 
   if (!m_program) {
     RenderSolidRect(screenRect.left, screenRect.top, screenRect.right, screenRect.bottom);
@@ -634,7 +627,7 @@ void TerrainRendererGLES::Draw(LKSurface&, const PixelRect& screenRect,
       ++m_tileMapGeneration;
       m_tileCache.Clear();
     });
-    m_tileLoader->Clear();
+    m_tileLoader.Clear();
   }
 
   CalculateAutoContrast(MapWindow::zoom.RealScale());
@@ -762,7 +755,7 @@ TerrainRendererGLES::GetTile(unsigned lod, int tileRow, int tileCol, uint32_t pr
   if (const auto* cached = m_tileCache.Get(key)) {
     return *cached;
   }
-  m_tileLoader->requestData(key, priority);
+  m_tileLoader.requestData(key, priority);
   return nullptr;
 }
 
